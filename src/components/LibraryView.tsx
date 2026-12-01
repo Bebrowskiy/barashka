@@ -1,16 +1,17 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Play, Pause, Heart, Shuffle, LayoutGrid, List, Plus, Menu, Music, Disc, Search, X } from 'lucide-react';
+import { Play, Pause, Heart, Shuffle, LayoutGrid, List, Plus, Menu, Music, Disc, Search, X, Upload } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayer } from '../context/PlayerContext';
 import { useI18n } from '../lib/i18n';
 import { db } from '../lib/db';
 import type { Track, Album, Artist } from '../types';
+import ImportTracksModal from './ImportTracksModal';
 
 const tabs = ['Playlists', 'Saved Tracks', 'Albums', 'Artists'];
 
 export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void }) {
     const { currentTrack, isPlaying, likedTracks, toggleLike, likedAlbums, toggleAlbumLike, likedArtists, toggleArtistLike, openArtist, openArtistForTrack, openPlaylist, setIsCreatePlaylistOpen, playTrackWithQueue } = usePlayer();
-    const { t } = useI18n();
+    const { t, lang } = useI18n();
     const tabLabels: Record<string, string> = {
         'Playlists': t('library-tab-playlists'),
         'Saved Tracks': t('library-tab-saved'),
@@ -24,6 +25,7 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
     const [savedArtists, setSavedArtists] = useState<Artist[]>([]);
     const [userPlaylists, setUserPlaylists] = useState<any[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
+    const [isImportOpen, setIsImportOpen] = useState(false);
 
     const query = searchQuery.toLowerCase().trim();
 
@@ -238,6 +240,10 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
                             <div>
                                 {viewMode === 'list' ? (
                                     <div className="flex flex-col gap-2">
+                                        <button onClick={() => setIsImportOpen(true)} className="group flex items-center gap-4 rounded-[1.5rem] border border-indigo-100 bg-indigo-50/60 p-3 text-left transition hover:border-indigo-200 hover:bg-indigo-50 dark:border-indigo-400/15 dark:bg-indigo-500/[.06] dark:hover:bg-indigo-500/10">
+                                            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1rem] bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition group-hover:scale-105"><Upload className="h-5 w-5" /></span>
+                                            <span className="min-w-0"><span className="block text-[15px] font-extrabold text-slate-800 dark:text-white">{lang === 'ru' ? 'Импортировать треки' : 'Import tracks'}</span><span className="mt-0.5 block text-xs font-medium text-slate-500">{lang === 'ru' ? 'Перенести список из TXT или CSV' : 'Bring a list from TXT or CSV'}</span></span>
+                                        </button>
                                         <div
                                             onClick={() => setIsCreatePlaylistOpen(true)}
                                             className="group cursor-pointer bg-indigo-50/50 dark:bg-indigo-500/10 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 border-2 border-dashed border-indigo-200 dark:border-indigo-500/30 hover:border-indigo-300 dark:hover:border-indigo-400/50 rounded-[1.5rem] transition-all flex items-center p-3 gap-4"
@@ -271,6 +277,10 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
                                     </div>
                                 ) : (
                                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4 sm:gap-6">
+                                        <button onClick={() => setIsImportOpen(true)} className="group flex aspect-square flex-col items-center justify-center gap-3 rounded-[2rem] border border-indigo-100 bg-indigo-50/50 p-4 text-center transition hover:border-indigo-300 hover:bg-indigo-50 dark:border-indigo-400/15 dark:bg-indigo-500/[.06] dark:hover:bg-indigo-500/10">
+                                            <span className="flex h-14 w-14 items-center justify-center rounded-[1.25rem] bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 transition group-hover:-translate-y-1"><Upload className="h-6 w-6" /></span>
+                                            <span className="text-sm font-extrabold text-indigo-600 dark:text-indigo-300">{lang === 'ru' ? 'Импортировать треки' : 'Import tracks'}</span>
+                                        </button>
                                         <div
                                             onClick={() => setIsCreatePlaylistOpen(true)}
                                             className="group cursor-pointer bg-indigo-50/50 dark:bg-indigo-500/10 hover:bg-indigo-50 dark:hover:bg-indigo-500/20 border-2 border-dashed border-indigo-200 dark:border-indigo-500/30 hover:border-indigo-300 dark:hover:border-indigo-400/50 rounded-[2rem] transition-all flex flex-col items-center justify-center gap-3 aspect-square h-auto"
@@ -462,6 +472,7 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
                     </motion.div>
                 </AnimatePresence>
             </div>
+            <ImportTracksModal isOpen={isImportOpen} onClose={() => setIsImportOpen(false)} />
         </div>
     );
 }
