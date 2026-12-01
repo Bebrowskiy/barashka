@@ -85,18 +85,16 @@ class LyricsAPI {
     parseLrc(lrc: string): LyricLine[] {
         const lines: LyricLine[] = [];
         for (const rawLine of lrc.split(/\r?\n/)) {
-            const timestamps = [...rawLine.matchAll(/\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g)];
-            if (!timestamps.length) continue;
-            const text = rawLine.replace(/\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/g, '').trim();
+            const timestamp = rawLine.match(/\[(\d{1,3}):(\d{2})(?:\.(\d{1,3}))?\]/);
+            if (!timestamp) continue;
+            const text = rawLine.replace(timestamp[0], '').trim();
             if (!text) continue;
 
-            for (const match of timestamps) {
-                const minutes = Number(match[1]);
-                const seconds = Number(match[2]);
-                const milliseconds = Number((match[3] || '0').padEnd(3, '0'));
-                if (seconds > 59) continue;
-                lines.push({ time: minutes * 60 + seconds + milliseconds / 1000, text });
-            }
+            const minutes = Number(timestamp[1]);
+            const seconds = Number(timestamp[2]);
+            const milliseconds = Number((timestamp[3] || '0').padEnd(3, '0'));
+            if (seconds > 59) continue;
+            lines.push({ time: minutes * 60 + seconds + milliseconds / 1000, text });
         }
 
         return lines.sort((a, b) => a.time - b.time);
