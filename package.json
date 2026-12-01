@@ -1,7 +1,7 @@
 {
   "name": "barashka",
   "private": true,
-  "version": "1.1.0-alpha.1",
+  "version": "1.1.0-alpha.2",
   "type": "module",
   "description": "A minimalist music player for managing your local media library with streaming capabilities",
   "scripts": {
