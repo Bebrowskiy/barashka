@@ -20,7 +20,6 @@ export default function FullscreenPlayer() {
         isRepeat, toggleRepeat,
         volume, setVolume,
         isFullscreen, setIsFullscreen,
-        openArtist,
         openArtistForTrack,
         showToast, playTrack,
         currentTime,

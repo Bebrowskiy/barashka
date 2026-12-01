@@ -19,7 +19,6 @@ export default function Player() {
         isFullscreen, setIsFullscreen,
         isQueueOpen, setIsQueueOpen,
         isAudioPanelOpen, setIsAudioPanelOpen,
-        openArtist,
         openArtistForTrack,
         showToast,
         currentTime,

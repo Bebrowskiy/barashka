@@ -5,7 +5,7 @@ import { useI18n } from '../lib/i18n';
 
 export default function RightSidebar() {
     const { t } = useI18n();
-    const { currentTrack, playTrack, isPlaying, likedTracks, toggleLike, isQueueOpen, showToast, openArtist, openArtistForTrack, queue, removeFromQueue } = usePlayer();
+    const { currentTrack, playTrack, isPlaying, likedTracks, toggleLike, isQueueOpen, showToast, openArtistForTrack, queue, removeFromQueue } = usePlayer();
     const isLiked = currentTrack ? likedTracks.has(currentTrack.id) : false;
 
     if (!isQueueOpen) return null;

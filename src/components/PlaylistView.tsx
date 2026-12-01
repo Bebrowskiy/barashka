@@ -10,7 +10,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
     const { t } = useI18n();
     const {
         selectedPlaylist, setActiveView, _playTrack, currentTrack, isPlaying, loadMorePlaylist, openPlaylist,
-        likedTracks, toggleLike, showToast, openArtist, openArtistForTrack, playTrackWithQueue, addToQueue,
+        likedTracks, toggleLike, showToast, openArtistForTrack, playTrackWithQueue, addToQueue,
         removeTrackFromPlaylist, deletePlaylist, updatePlaylist,
     } = usePlayer();
     const [isPlaylistLiked, setIsPlaylistLiked] = useState(false);

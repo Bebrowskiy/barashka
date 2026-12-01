@@ -4,6 +4,13 @@ import { jamendoAPI } from './jamendo-api';
 import { internetArchiveAPI } from './internet-archive-api';
 import { audiusAPI } from './audius-api';
 import { musicProviderSettings } from './storage';
+import type { SearchProvider } from './storage';
+
+export interface SearchProviderResult {
+    provider: SearchProvider;
+    status: 'success' | 'empty' | 'error';
+    count: number;
+}
 
 function getProviderFromId(id: string): string {
     if (id.startsWith('y:')) return 'youtube';
@@ -83,6 +90,48 @@ class MusicAPIClient {
         return youtubeAPI.searchTracks(query, { limit: options.limit, signal: options.signal });
     }
 
+    async searchTracksDetailed(
+        query: string,
+        options: { limit?: number; providers?: SearchProvider[]; youtubeFilter?: 'all' | 'videos' | 'music_songs' | 'music_videos'; signal?: AbortSignal } = {},
+    ): Promise<{ result: SearchResult; providers: SearchProviderResult[] }> {
+        const limit = options.limit || 20;
+        const providers = options.providers || ['youtube', 'audius', 'internet_archive', 'jamendo'];
+        const tasks = providers.map(provider => {
+            switch (provider) {
+                case 'youtube':
+                    return youtubeAPI.searchTracks(query, { limit, signal: options.signal, filter: options.youtubeFilter });
+                case 'audius':
+                    return audiusAPI.searchTracks(query, { limit, signal: options.signal });
+                case 'internet_archive':
+                    return internetArchiveAPI.searchTracks(query, { limit, signal: options.signal });
+                case 'jamendo':
+                    return jamendoAPI.searchTracks(query, { limit, signal: options.signal });
+            }
+        });
+        const settled = await Promise.allSettled(tasks);
+        const items: Track[] = [];
+        const providerResults: SearchProviderResult[] = [];
+        let totalNumberOfItems = 0;
+
+        settled.forEach((entry, index) => {
+            const provider = providers[index];
+            if (entry.status === 'rejected') {
+                providerResults.push({ provider, status: 'error', count: 0 });
+                return;
+            }
+            const result = entry.value;
+            providerResults.push({ provider, status: result.items.length ? 'success' : 'empty', count: result.items.length });
+            totalNumberOfItems += result.totalNumberOfItems;
+            items.push(...result.items);
+        });
+
+        const uniqueItems = [...new Map(items.map(track => [track.id, track])).values()].slice(0, limit);
+        return {
+            result: { items: uniqueItems, limit, offset: 0, totalNumberOfItems },
+            providers: providerResults,
+        };
+    }
+
     async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
         if (this.getActiveProvider() === 'internet_archive') {
             return internetArchiveAPI.searchArtists(query, options);
@@ -130,7 +179,7 @@ class MusicAPIClient {
         };
     }
 
-    async getArtist(id: string): Promise<{ artist: Artist; albums: Album[]; tracks: Track[] }> {
+    async getArtist(id: string): Promise<{ artist: Artist; albums: Album[]; tracks: Track[]; nextPage?: string }> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getArtist(id);
         if (id.startsWith('j:')) return jamendoAPI.getArtist(id);
         return youtubeAPI.getArtist(id);
@@ -146,6 +195,10 @@ class MusicAPIClient {
             return { playlist: album, tracks };
         }
         return youtubeAPI.getPlaylist(id);
+    }
+
+    async getPlaylistNextPage(id: string, nextPage: string): Promise<{ tracks: Track[]; nextPage?: string }> {
+        return youtubeAPI.getPlaylistNextPage(id, nextPage);
     }
 
     async getTrackRecommendations(id: string): Promise<Track[]> {
