@@ -13,6 +13,7 @@ import {
     sidebarSettings,
     musicProviderSettings,
     jamendoSettings,
+    audiusSettings,
     downloadSettings,
     lastFMSettings,
     listenBrainzSettings,
@@ -44,6 +45,7 @@ const PROVIDERS = [
     { value: 'youtube', label: 'YouTube Music' },
     { value: 'jamendo', label: 'Jamendo Music' },
     { value: 'internet_archive', label: 'Internet Archive' },
+    { value: 'audius', label: 'Audius' },
 ] as const;
 
 export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }: { onMenuClick?: () => void; onSyncOpen?: () => void; onOpenProfile?: () => void }) {
@@ -84,6 +86,7 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
     // Provider
     const [provider, setProvider] = useState(musicProviderSettings.get());
     const [jamendo, setJamendo] = useState(jamendoSettings.get());
+    const [audius, setAudius] = useState(audiusSettings.get());
 
     // Downloads
     const [downloads, setDownloads] = useState(downloadSettings.get());
@@ -215,14 +218,14 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
     };
 
     return (
-        <div className="flex-1 bg-slate-50 dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
-            <div className="sticky top-0 z-20 bg-slate-50/90 dark:bg-[#000000]/80 backdrop-blur-xl flex flex-col pt-8 px-6 sm:px-10 gap-6">
+        <div className="flex-1 min-h-0 bg-slate-50 dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+            <div className="sticky top-0 z-20 bg-slate-50/90 dark:bg-[#000000]/80 backdrop-blur-xl flex flex-col pt-5 sm:pt-8 px-4 sm:px-10 gap-4 sm:gap-6">
                 <div className="flex items-center gap-4">
-                    <button onClick={onMenuClick} className="md:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
+                    <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
                         <Menu className="w-6 h-6" />
                     </button>
                     <div>
-                        <h1 className="text-4xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('settings-title')}</h1>
+                        <h1 className="text-3xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('settings-title')}</h1>
                     </div>
                 </div>
 
@@ -251,7 +254,7 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
                 <div className="h-px bg-slate-200 dark:bg-white/10 w-full absolute bottom-0 left-0"></div>
             </div>
 
-            <div className="px-6 sm:px-10 py-8 max-w-5xl mx-auto space-y-8 min-h-[50vh]">
+            <div className="px-4 sm:px-10 py-6 sm:py-8 max-w-5xl mx-auto space-y-6 sm:space-y-8 min-h-[50vh]">
                 {activeTab === 'Appearance' && (
                     <section className="animate-in fade-in slide-in-from-bottom-2 duration-300">
                         <h2 className="text-[13px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-6 px-1">{t('settings-heading-appearance')}</h2>
@@ -777,6 +780,52 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
                                                 </button>
                                             ))}
                                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Audius Settings */}
+                        {provider === 'audius' && (
+                            <div className="bg-white dark:bg-white/5 rounded-[2rem] border border-slate-100 dark:border-white/[0.05] overflow-hidden shadow-sm dark:shadow-none">
+                                <div className="p-5 sm:p-6 flex items-center gap-4 border-b border-slate-100 dark:border-white/[0.05]">
+                                    <Cloud className="w-5 h-5 text-purple-500 dark:text-purple-400" />
+                                    <div>
+                                        <h3 className="font-bold text-slate-800 dark:text-white text-[15px]">Audius Settings</h3>
+                                        <p className="text-[13px] text-slate-500 dark:text-slate-400">Configure your Audius discovery node and client settings</p>
+                                    </div>
+                                </div>
+                                <div className="p-5 sm:p-6 space-y-4">
+                                    <div>
+                                        <label className="block text-[13px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">App Name (for API requests)</label>
+                                        <input
+                                            type="text"
+                                            value={audius.appName}
+                                            onChange={e => {
+                                                const updated = { ...audius, appName: e.target.value };
+                                                setAudius(updated);
+                                                audiusSettings.set(updated);
+                                            }}
+                                            placeholder="BARASHKA_PLAYER"
+                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/[0.08] rounded-2xl text-[14px] font-bold text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 transition-all"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block text-[13px] font-bold text-slate-500 dark:text-slate-400 mb-1.5">Preferred Discovery Node (optional)</label>
+                                        <input
+                                            type="url"
+                                            value={audius.preferredNode}
+                                            onChange={e => {
+                                                const updated = { ...audius, preferredNode: e.target.value };
+                                                setAudius(updated);
+                                                audiusSettings.set(updated);
+                                            }}
+                                            placeholder="https://discoveryprovider.audius.co/v1"
+                                            className="w-full px-4 py-3 bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-white/[0.08] rounded-2xl text-[14px] font-mono text-slate-800 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 dark:focus:ring-indigo-400 transition-all"
+                                        />
+                                        <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1.5">
+                                            Leave empty to use automatic node rotation for best performance.
+                                        </p>
                                     </div>
                                 </div>
                             </div>

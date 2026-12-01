@@ -9,7 +9,7 @@ import type { Track, Album, Artist } from '../types';
 const tabs = ['Playlists', 'Saved Tracks', 'Albums', 'Artists'];
 
 export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void }) {
-    const { currentTrack, isPlaying, likedTracks, toggleLike, likedAlbums, toggleAlbumLike, likedArtists, toggleArtistLike, openArtist, openPlaylist, setIsCreatePlaylistOpen, playTrackWithQueue } = usePlayer();
+    const { currentTrack, isPlaying, likedTracks, toggleLike, likedAlbums, toggleAlbumLike, likedArtists, toggleArtistLike, openArtist, openArtistForTrack, openPlaylist, setIsCreatePlaylistOpen, playTrackWithQueue } = usePlayer();
     const { t } = useI18n();
     const tabLabels: Record<string, string> = {
         'Playlists': t('library-tab-playlists'),
@@ -48,13 +48,13 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
     }, [likedTracks, likedAlbums, likedArtists]);
 
     return (
-        <div className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
-            <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl border-b border-slate-100 dark:border-white/[0.02] pb-4 pt-8 px-6 sm:px-10 flex flex-col gap-8">
+        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+            <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl border-b border-slate-100 dark:border-white/[0.02] pb-3 sm:pb-4 pt-5 sm:pt-8 px-4 sm:px-10 flex flex-col gap-4 sm:gap-8">
                 <div className="flex items-center gap-4">
-                    <button onClick={onMenuClick} className="md:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
+                    <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
                         <Menu className="w-6 h-6" />
                     </button>
-                    <h1 className="text-4xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('library-title')}</h1>
+                    <h1 className="text-3xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('library-title')}</h1>
                 </div>
 
                 <div className="flex items-center justify-between">
@@ -175,7 +175,7 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
                                                                 <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{track.title}</span>
                                                                 <span
                                                                     className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400 w-fit"
-                                                                    onClick={(e) => { e.stopPropagation(); openArtist(track.artist || 'Unknown'); }}
+                                                                    onClick={(e) => { e.stopPropagation(); openArtistForTrack(track); }}
                                                                 >
                                                                     {track.artist || 'Unknown'}
                                                                 </span>
@@ -219,7 +219,7 @@ export default function LibraryView({ onMenuClick }: { onMenuClick?: () => void 
                                                                 <h3 className={`font-extrabold text-[15px] sm:text-[16px] line-clamp-1 transition-colors text-left w-full ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{track.title}</h3>
                                                                 <p
                                                                     className="text-[12px] sm:text-[13px] font-bold text-slate-400 dark:text-slate-500 line-clamp-1 hover:text-indigo-600 dark:hover:text-indigo-400 hover:underline"
-                                                                    onClick={(e) => { e.stopPropagation(); openArtist(track.artist || 'Unknown'); }}
+                                                                    onClick={(e) => { e.stopPropagation(); openArtistForTrack(track); }}
                                                                 >
                                                                     {track.artist || 'Unknown'}
                                                                 </p>

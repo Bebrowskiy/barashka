@@ -1,4 +1,4 @@
-name: Release
+name: Release builds
 
 on:
   push:
@@ -6,68 +6,262 @@ on:
       - 'v*'
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # ============================================================================
-  # Job 1: Run tests
-  # ============================================================================
-  test:
-    name: Test
+  verify:
+    name: Verify source
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
+          cache: npm
       - run: npm ci
+      - name: Confirm tag and application versions match
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PACKAGE_VERSION=$(node -p "require('./package.json').version")
+          test "$TAG_VERSION" = "$PACKAGE_VERSION"
+      - run: npm run lint
       - run: npm test
 
-  # ============================================================================
-  # Job 2: Build web + source archive + create release
-  # ============================================================================
-  build:
-    name: Build & Release
-    needs: test
+  build-web:
+    name: Web archive
+    needs: verify
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Package web build
+        run: |
+          mkdir -p release-assets
+          cd dist
+          zip -qr ../release-assets/Barashka-web.zip .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-desktop:
+    name: Desktop (${{ matrix.name }})
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: msi,nsis
+          - name: linux-x64
+            runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+          - name: macos-apple-silicon
+            runner: macos-15
+            target: aarch64-apple-darwin
+            bundles: dmg
+          - name: macos-intel
+            runner: macos-15-intel
+            target: x86_64-apple-darwin
+            bundles: dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential curl file libayatana-appindicator3-dev libfuse2 librsvg2-dev libssl-dev libwebkit2gtk-4.1-dev libxdo-dev patchelf wget
+      - name: Install Rust toolchain and target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - run: npm ci
+      - name: Build Tauri bundles
+        run: npm run tauri:build -- --target ${{ matrix.target }} --bundles ${{ matrix.bundles }}
+      - name: Collect installers
+        shell: bash
+        run: |
+          mkdir -p release-assets
+          case "${{ runner.os }}" in
+            Windows) find src-tauri/target/${{ matrix.target }}/release/bundle -type f \( -iname '*.msi' -o -iname '*.exe' \) -exec cp {} release-assets/ \; ;;
+            Linux) find src-tauri/target/${{ matrix.target }}/release/bundle -type f \( -iname '*.deb' -o -iname '*.appimage' \) -exec cp {} release-assets/ \; ;;
+            macOS) find src-tauri/target/${{ matrix.target }}/release/bundle -type f -iname '*.dmg' -exec cp {} release-assets/ \; ;;
+          esac
+          test -n "$(find release-assets -maxdepth 1 -type f -print -quit)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-desktop-${{ matrix.name }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-android:
+    name: Android APK
+    needs: verify
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0" "platform-tools"
+      - run: npm ci
+      - run: npm run build:native
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+      - name: Set Android build number
+        id: android-version
+        run: echo "code=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))" >> "$GITHUB_OUTPUT"
+      - name: Build installable debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.android-version.outputs.code }}
+      - name: Prepare optional release signing key
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/barashka-release.jks"
+      - name: Build signed release APK
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        working-directory: android
+        run: ./gradlew --no-daemon assembleRelease
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/barashka-release.jks
+          ANDROID_VERSION_CODE: ${{ steps.android-version.outputs.code }}
+      - name: Prepare Android release assets
+        run: |
+          mkdir -p release-assets
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-assets/Barashka-android-debug.apk
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk release-assets/Barashka-android-release.apk
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  build-ios-simulator:
+    name: iOS Simulator app
+    needs: verify
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:native
+      - name: Sync Capacitor iOS project
+        run: npx cap sync ios
+      - name: Build simulator app
+        run: |
+          VERSION=$(node -p "require('./package.json').version.split('-')[0]")
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -sdk iphonesimulator \
+            -configuration Release \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build/ios-simulator \
+            MARKETING_VERSION="$VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          mkdir -p release-assets
+          ditto -c -k --sequesterRsrc --keepParent .build/ios-simulator/Build/Products/Release-iphonesimulator/App.app release-assets/Barashka-iOS-Simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios-simulator
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: Publish GitHub Release
+    needs:
+      - build-web
+      - build-desktop
+      - build-android
+      - build-ios-simulator
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v4
         with:
-          node-version: '22'
-          cache: 'npm'
-
-      - run: npm ci
-
-      - name: Build project
-        run: npm run build
-        env:
-          NODE_ENV: production
-
-      - name: Package web build
-        run: zip -r dist.zip dist/
-
-      - name: Create source archive
+          path: release-assets
+          pattern: release-*
+          merge-multiple: true
+      - name: Add source archive
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          git archive --format=tar.gz --prefix="barashka-${TAG}/" -o "barashka-${TAG}-src.tar.gz" HEAD
-
-      - name: Create GitHub Release
+          git archive --format=zip --prefix="Barashka-${TAG}/" -o "release-assets/Barashka-${TAG}-source.zip" "$TAG"
+      - name: Create or update release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
-          PRERELEASE=""
-          if echo "$TAG" | grep -qE '\-(alpha|beta|rc)'; then
-            PRERELEASE="--prerelease"
+          if [[ "$TAG" == *-* ]]; then
+            RELEASE_KIND="--prerelease"
+          else
+            RELEASE_KIND=""
           fi
-          gh release create "$TAG" \
-            --title "Barashka $TAG" \
-            --notes "See the assets below for downloadable files." \
-            $PRERELEASE \
-            dist.zip \
-            barashka-*-src.tar.gz
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+          else
+            gh release create "$TAG" release-assets/* \
+              --verify-tag \
+              --title "Barashka ${TAG}" \
+              --generate-notes \
+              $RELEASE_KIND
+          fi
+      - name: Summarize release assets
+        run: |
+          {
+            echo '## Published assets'
+            echo
+            find release-assets -maxdepth 1 -type f -printf '- `%f`\n' | sort
+            echo
+            echo 'The iOS archive is for the Simulator. An installable iPhone IPA needs Apple signing credentials.'
+          } >> "$GITHUB_STEP_SUMMARY"

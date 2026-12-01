@@ -3,6 +3,7 @@ import { musicAPI } from './music-api';
 import { replayGainSettings, audioEffectsSettings, crossfadeSettings, audioEnhancementsSettings } from './storage';
 import { equalizer } from './equalizer';
 import { CrossfadeManager } from './crossfade';
+import { youtubeEmbed, type YouTubePlaybackUpdate } from './youtube-embed';
 
 export interface PlayerState {
     currentTrack: Track | null;
@@ -34,6 +35,7 @@ class AudioEngine {
     private _quality: QualityPreset = 'HI_RES_LOSSLESS' as QualityPreset;
     private savedVolumeBeforeMute: number = 0.7;
     private crossfade: CrossfadeManager;
+    private youtubeMode = false;
 
     constructor() {
         this.audio = document.getElementById('audio-player') as HTMLAudioElement || this.createAudioElement();
@@ -151,7 +153,7 @@ class AudioEngine {
         });
 
         navigator.mediaSession.setActionHandler('pause', () => {
-            this.audio.pause();
+            this.pausePlayback();
         });
 
         navigator.mediaSession.setActionHandler('previoustrack', () => {
@@ -164,12 +166,12 @@ class AudioEngine {
 
         navigator.mediaSession.setActionHandler('seekbackward', (details) => {
             const skipTime = details.seekOffset || 10;
-            this.seekTo(Math.max(0, this.audio.currentTime - skipTime));
+            this.seekTo(Math.max(0, (this.youtubeMode ? this.state.currentTime : this.audio.currentTime) - skipTime));
         });
 
         navigator.mediaSession.setActionHandler('seekforward', (details) => {
             const skipTime = details.seekOffset || 10;
-            this.seekTo(Math.min(this.audio.duration, this.audio.currentTime + skipTime));
+            this.seekTo(Math.min(this.youtubeMode ? this.state.duration : this.audio.duration, (this.youtubeMode ? this.state.currentTime : this.audio.currentTime) + skipTime));
         });
 
         navigator.mediaSession.setActionHandler('seekto', (details) => {
@@ -187,13 +189,13 @@ class AudioEngine {
     private updateMediaSessionPositionState(): void {
         if (!('mediaSession' in navigator)) return;
         if (!('setPositionState' in navigator.mediaSession)) return;
-        const duration = this.audio.duration;
+        const duration = this.youtubeMode ? this.state.duration : this.audio.duration;
         if (!duration || isNaN(duration) || !isFinite(duration)) return;
         try {
             navigator.mediaSession.setPositionState({
                 duration,
-                playbackRate: this.audio.playbackRate || 1,
-                position: Math.min(this.audio.currentTime, duration),
+                playbackRate: this.youtubeMode ? 1 : (this.audio.playbackRate || 1),
+                position: Math.min(this.youtubeMode ? this.state.currentTime : this.audio.currentTime, duration),
             });
         } catch {
             // Ignore
@@ -257,6 +259,7 @@ class AudioEngine {
         } else {
             this.savedVolumeBeforeMute = this.state.volume || 0.7;
             this.audio.volume = 0;
+            if (this.youtubeMode) youtubeEmbed.setVolume(0);
             this.updateState({ isMuted: true, volume: 0 });
         }
     }
@@ -292,6 +295,7 @@ class AudioEngine {
         this.state.volume = value;
         this.state.isMuted = value === 0;
         this.audio.volume = clamped;
+        if (this.youtubeMode) youtubeEmbed.setVolume(clamped);
         localStorage.setItem('barashka-volume', String(value));
         if (value > 0) this.savedVolumeBeforeMute = value;
         this.updateState({ volume: value, isMuted: value === 0 });
@@ -300,17 +304,24 @@ class AudioEngine {
     // === Seeking ===
 
     async seekTo(time: number): Promise<void> {
+        if (this.youtubeMode) {
+            const target = Math.max(0, Math.min(time, this.state.duration || 0));
+            youtubeEmbed.seek(target);
+            this.updateState({ currentTime: target });
+            this.updateMediaSessionPositionState();
+            return;
+        }
         this.audio.currentTime = Math.max(0, Math.min(time, this.audio.duration || 0));
         this.updateState({ currentTime: this.audio.currentTime });
         this.updateMediaSessionPositionState();
     }
 
     seekForward(seconds: number = 10): void {
-        this.seekTo(this.audio.currentTime + seconds);
+        this.seekTo((this.youtubeMode ? this.state.currentTime : this.audio.currentTime) + seconds);
     }
 
     seekBackward(seconds: number = 10): void {
-        this.seekTo(this.audio.currentTime - seconds);
+        this.seekTo((this.youtubeMode ? this.state.currentTime : this.audio.currentTime) - seconds);
     }
 
     // === Playback ===
@@ -347,10 +358,24 @@ class AudioEngine {
     }
 
     private async loadAndPlayTrack(track: Track): Promise<void> {
+        if (track.id.startsWith('y:')) {
+            this.audio.pause();
+            this.youtubeMode = true;
+            youtubeEmbed.load(track.id.slice(2));
+            this.updateMediaSession(track);
+            this.updateState({ isPlaying: false, currentTime: 0, duration: track.duration || 0 });
+            window.dispatchEvent(new CustomEvent('barashka:youtube-stage-open'));
+            return;
+        }
+
+        if (this.youtubeMode) {
+            youtubeEmbed.pause();
+            this.youtubeMode = false;
+        }
         let streamUrl = track.audioUrl || track.remoteUrl;
 
         if (!streamUrl) {
-            const isProviderTrack = String(track.id).startsWith('q:') || String(track.id).startsWith('y:') || String(track.id).startsWith('t:') || String(track.id).startsWith('j:') || String(track.id).startsWith('ia:');
+            const isProviderTrack = String(track.id).startsWith('q:') || String(track.id).startsWith('y:') || String(track.id).startsWith('t:') || String(track.id).startsWith('j:') || String(track.id).startsWith('ia:') || String(track.id).startsWith('a:');
             if (isProviderTrack) {
                 if (this.preloadCache.has(track.id)) {
                     streamUrl = this.preloadCache.get(track.id)!;
@@ -407,6 +432,10 @@ class AudioEngine {
     }
 
     private async safePlay(): Promise<void> {
+        if (this.youtubeMode) {
+            youtubeEmbed.play();
+            return;
+        }
         try {
             equalizer.resumeContext();
             await this.audio.play();
@@ -428,6 +457,10 @@ class AudioEngine {
         const isLastTrack = this.state.currentQueueIndex >= currentQueue.length - 1;
 
         if (this.state.repeatMode === REPEAT_MODE.ONE && this.state.currentTrack) {
+            if (this.state.currentTrack.id.startsWith('y:')) {
+                youtubeEmbed.load(this.state.currentTrack.id.slice(2), true);
+                return;
+            }
             await this.loadAndPlayTrack(this.state.currentTrack);
             return;
         }
@@ -478,7 +511,7 @@ class AudioEngine {
         try {
             let streamUrl = nextTrack.audioUrl || nextTrack.remoteUrl;
             if (!streamUrl) {
-                const isProviderTrack = String(nextTrack.id).startsWith('q:') || String(nextTrack.id).startsWith('y:') || String(nextTrack.id).startsWith('t:') || String(nextTrack.id).startsWith('j:') || String(nextTrack.id).startsWith('a:');
+                const isProviderTrack = String(nextTrack.id).startsWith('q:') || String(nextTrack.id).startsWith('y:') || String(nextTrack.id).startsWith('t:') || String(nextTrack.id).startsWith('j:') || String(nextTrack.id).startsWith('ia:') || String(nextTrack.id).startsWith('a:');
                 if (isProviderTrack) {
                     if (this.preloadCache.has(nextTrack.id)) {
                         streamUrl = this.preloadCache.get(nextTrack.id)!;
@@ -521,7 +554,7 @@ class AudioEngine {
 
     playPrev(): void {
         // If more than 3s into track, restart it
-        if (this.audio.currentTime > 3) {
+        if ((this.youtubeMode ? this.state.currentTime : this.audio.currentTime) > 3) {
             this.seekTo(0);
             return;
         }
@@ -551,6 +584,11 @@ class AudioEngine {
     }
 
     togglePlayPause(): void {
+        if (this.youtubeMode) {
+            if (youtubeEmbed.isPlaying()) this.pausePlayback();
+            else youtubeEmbed.play();
+            return;
+        }
         if (!this.audio.src || this.audio.error) {
             if (this.state.currentTrack) {
                 this.loadAndPlayTrack(this.state.currentTrack).catch(console.error);
@@ -563,6 +601,32 @@ class AudioEngine {
         } else {
             this.audio.pause();
             this.saveQueueState();
+        }
+    }
+
+    pausePlayback(): void {
+        if (this.youtubeMode) {
+            youtubeEmbed.pause();
+            return;
+        }
+        this.audio.pause();
+    }
+
+    handleYouTubeUpdate(update: YouTubePlaybackUpdate): void {
+        if (!this.youtubeMode) return;
+        this.updateState({
+            isPlaying: update.playing,
+            currentTime: update.currentTime,
+            duration: update.duration || this.state.duration,
+        });
+        this.updateMediaSessionPositionState();
+        if (update.ended && this.state.currentTrack) {
+            this.notifyTrackEnd(this.state.currentTrack);
+            this.playNext();
+        }
+        if (update.error) {
+            this.updateState({ isPlaying: false });
+            console.warn(`YouTube embedded player error: ${update.error}`);
         }
     }
 
@@ -726,7 +790,7 @@ class AudioEngine {
                 const track = queue[nextIndex];
                 if (track.id && !this.preloadCache.has(track.id) && !track.isLocal && !track.isTracker) {
                     try {
-            const isProviderTrack = String(track.id).startsWith('q:') || String(track.id).startsWith('y:') || String(track.id).startsWith('t:') || String(track.id).startsWith('j:') || String(track.id).startsWith('ia:');
+            const isProviderTrack = String(track.id).startsWith('q:') || String(track.id).startsWith('y:') || String(track.id).startsWith('t:') || String(track.id).startsWith('j:') || String(track.id).startsWith('ia:') || String(track.id).startsWith('a:');
                         if (isProviderTrack) {
                             const streamUrl = await musicAPI.getStreamUrl(track.id, this.state.quality);
                             this.preloadCache.set(track.id, streamUrl);

@@ -138,6 +138,30 @@ npm run cap:sync
 npm run cap:android   # or cap:ios
 ```
 
+### Create a GitHub release
+
+Releases are built automatically when a version tag such as `v1.2.0` or `v1.2.0-beta.1` is pushed. The release workflow checks the source, then attaches the web archive, Windows installers, Linux packages, macOS DMGs for Apple Silicon and Intel, an installable Android debug APK, and an iOS Simulator app. The iOS archive is for the Simulator; installing on a physical iPhone requires Apple signing and provisioning credentials.
+
+On Windows, start the interactive release helper from a clean, up-to-date branch:
+
+```powershell
+npm run release
+```
+
+It offers patch/minor/major bumps, alpha/beta/rc previews, promotion to a stable release, and a custom version. It runs lint, tests, and the web build by default, updates the application, Tauri, and Cargo versions together, then asks before committing, tagging, and pushing. GitHub Actions builds the platform downloads and publishes them only after all required builds succeed. The tag must match the version in `package.json`.
+
+The Android APK named `Barashka-android-debug.apk` is signed with the temporary debug key from the build runner. It can be installed directly, but a later build may require uninstalling it before installing an update. For a stable Android release APK, create a private release keystore and add these repository Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. For example, from PowerShell:
+
+```powershell
+keytool -genkeypair -v -keystore barashka-release.jks -storetype JKS -alias barashka -keyalg RSA -keysize 4096 -validity 10000
+$env:BARASHKA_KEYSTORE_BASE64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes('.\barashka-release.jks'))
+Set-Clipboard $env:BARASHKA_KEYSTORE_BASE64
+```
+
+Add the copied value as `ANDROID_KEYSTORE_BASE64`, plus the passwords and alias you chose, under **Settings → Secrets and variables → Actions** in the GitHub repository. The key stays in GitHub Secrets and is never added to the repository; the workflow then attaches `Barashka-android-release.apk` as well. Keep a safe backup of that keystore because Android updates must use the same signing key.
+
+Windows and macOS desktop packages are currently unsigned, so those operating systems may show their standard first-launch security prompt. Signing certificates can be added later without changing how version tags trigger the release.
+
 ---
 
 ## Project Structure

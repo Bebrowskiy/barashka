@@ -5,13 +5,13 @@ import { useI18n } from '../lib/i18n';
 
 export default function RightSidebar() {
     const { t } = useI18n();
-    const { currentTrack, playTrack, isPlaying, likedTracks, toggleLike, isQueueOpen, showToast, openArtist, queue, removeFromQueue } = usePlayer();
+    const { currentTrack, playTrack, isPlaying, likedTracks, toggleLike, isQueueOpen, showToast, openArtist, openArtistForTrack, queue, removeFromQueue } = usePlayer();
     const isLiked = currentTrack ? likedTracks.has(currentTrack.id) : false;
 
     if (!isQueueOpen) return null;
 
     return (
-        <aside className="w-[340px] h-full flex flex-col bg-white dark:bg-white/[0.02] rounded-[2.5rem] p-6 shadow-sm border border-slate-100 dark:border-white/[0.05] flex-shrink-0 transition-all relative">
+        <aside className="w-[min(340px,30vw)] min-w-[280px] h-full min-h-0 flex flex-col bg-white dark:bg-white/[0.02] rounded-[2rem] xl:rounded-[2.5rem] p-4 xl:p-6 shadow-sm border border-slate-100 dark:border-white/[0.05] flex-shrink-0 transition-all relative">
 
             <div className="flex items-center justify-between mb-8 px-2">
                 <h3 className="font-display font-extrabold text-slate-900 dark:text-white text-lg">{t('right-now-playing')}</h3>
@@ -24,7 +24,7 @@ export default function RightSidebar() {
             </div>
 
             {/* Large Cover Art */}
-            <div className="relative mb-8 w-full aspect-square">
+            <div className="relative mb-5 xl:mb-8 w-full aspect-square max-h-[38vh] self-center">
                 <AnimatePresence mode="wait">
                     <motion.div
                         key={currentTrack?.id || 'empty'}
@@ -45,11 +45,11 @@ export default function RightSidebar() {
             </div>
 
             {/* Info & Actions */}
-            <div className="flex justify-between items-start mb-10 px-2">
+            <div className="flex justify-between items-start mb-5 xl:mb-8 px-1 xl:px-2">
                 <div className="min-w-0 pr-4">
                     <h2 className="text-[1.35rem] font-display font-extrabold text-slate-900 dark:text-white leading-tight mb-1 truncate">{currentTrack?.title || t('right-no-track')}</h2>
                     <p
-                        onClick={() => currentTrack?.artist && openArtist(currentTrack.artist)}
+                        onClick={() => currentTrack?.artist && openArtistForTrack(currentTrack)}
                         className="text-indigo-600 dark:text-indigo-400 font-bold text-[15px] truncate cursor-pointer hover:underline"
                     >
                         {currentTrack?.artist || t('player-unknown-artist')}
@@ -68,7 +68,7 @@ export default function RightSidebar() {
             </div>
 
             {/* Up Next / Queue */}
-            <div className="flex flex-col flex-1 min-h-0 bg-slate-50 dark:bg-[#000000]/50 rounded-[2rem] p-5 border border-slate-100 dark:border-white/[0.05]">
+            <div className="flex flex-col flex-1 min-h-0 bg-slate-50 dark:bg-[#000000]/50 rounded-[1.5rem] xl:rounded-[2rem] p-3 xl:p-5 border border-slate-100 dark:border-white/[0.05]">
                 <div className="flex justify-between items-center mb-5 px-1">
                     <h4 className="font-extrabold text-slate-900 dark:text-white text-[15px] flex items-center gap-2">
                         <Radio className="w-4 h-4 text-indigo-500 dark:text-indigo-400" strokeWidth={2.5} />
@@ -112,7 +112,7 @@ export default function RightSidebar() {
                             <div className="flex-1 min-w-0" onClick={() => playTrack(track.id)}>
                                 <p className="text-[14px] font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors">{track.title}</p>
                                 <p
-                            onClick={(e) => { e.stopPropagation(); openArtist(track.artist || t('player-unknown-artist')); }}
+                            onClick={(e) => { e.stopPropagation(); openArtistForTrack(track); }}
                             className="text-[12px] font-semibold text-slate-400 dark:text-slate-500 truncate mt-0.5 hover:underline hover:text-indigo-600 dark:hover:text-indigo-400"
                         >
                             {track.artist || t('player-unknown-artist')}

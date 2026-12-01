@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { audioEngine, type PlayerState } from '../lib/audio-engine';
 import { musicAPI } from '../lib/music-api';
+import { youtubeAPI } from '../lib/youtube-api';
 import { db } from '../lib/db';
 import { themeSettings, discordRPCSettings } from '../lib/storage';
 import { scrobbler } from '../lib/scrobbler';
@@ -13,6 +14,11 @@ export interface ArtistState {
     avatar: string;
     monthlyListeners?: string;
     verified?: boolean;
+    coverPhoto?: string;
+    bio?: string;
+    followerCount?: number;
+    trackCount?: number;
+    nextPage?: string;
 }
 
 interface PlayerContextType {
@@ -41,7 +47,7 @@ interface PlayerContextType {
     playTrackWithQueue: (track: Track, queue?: Track[], startIndex?: number) => void;
 
     queue: Track[];
-    addToQueue: (tracks: Track[]) => void;
+    addToQueue: (tracks: Track[], options?: { silent?: boolean }) => void;
     addNextToQueue: (tracks: Track[]) => void;
     removeFromQueue: (index: number) => void;
     clearQueue: () => void;
@@ -57,9 +63,11 @@ interface PlayerContextType {
     setActiveView: (view: 'home' | 'artist' | 'library' | 'playlist' | 'settings' | 'search' | 'local') => void;
     selectedArtist: ArtistState | null;
     openArtist: (artist: ArtistState | string) => void;
+    openArtistForTrack: (track: Track) => void;
 
     selectedPlaylist: Playlist | null;
     openPlaylist: (playlist: any) => void;
+    loadMorePlaylist: (nextPage?: string) => Promise<{ tracks: Track[]; nextPage?: string }>;
     refreshPlaylists: () => Promise<void>;
     userPlaylists: Playlist[];
     addTrackToPlaylist: (playlistId: string, track: Track) => Promise<void>;
@@ -379,9 +387,9 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         setTimeout(() => setToastMessage(null), 3000);
     }, []);
 
-    const addToQueue = useCallback((tracks: Track[]) => {
+    const addToQueue = useCallback((tracks: Track[], options: { silent?: boolean } = {}) => {
         audioEngine.addToQueue(tracks);
-        showToast(`Added ${tracks.length > 1 ? `${tracks.length} tracks` : 'track'} to queue`);
+        if (!options.silent) showToast(`Added ${tracks.length > 1 ? `${tracks.length} tracks` : 'track'} to queue`);
     }, []);
 
     const addNextToQueue = useCallback((tracks: Track[]) => {
@@ -421,16 +429,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                         id: found.id || artist.toLowerCase().replace(/\s/g, '-'),
                         name: found.artist || found.title || artist,
                         avatar: found.cover || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist)}&backgroundColor=6366f1`,
-                        monthlyListeners: '1.2M',
-                        verified: false,
                     });
                 } else {
                     setSelectedArtist({
                         id: artist.toLowerCase().replace(/\s/g, '-'),
                         name: artist,
                         avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist)}&backgroundColor=6366f1`,
-                        monthlyListeners: '1.2M',
-                        verified: false,
                     });
                 }
             } catch {
@@ -438,8 +442,6 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                     id: artist.toLowerCase().replace(/\s/g, '-'),
                     name: artist,
                     avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist)}&backgroundColor=6366f1`,
-                    monthlyListeners: '1.2M',
-                    verified: false,
                 });
             }
         } else {
@@ -448,14 +450,48 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 id: artist.id || '',
                 name: artist.name || artist.title || artist.artist || 'Unknown',
                 avatar: artist.avatar || artist.cover || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist.name || artist.title || '')}&backgroundColor=6366f1`,
-                monthlyListeners: artist.monthlyListeners || '1.2M',
-                verified: artist.verified || false,
+                monthlyListeners: artist.monthlyListeners,
+                verified: Boolean(artist.verified),
+                coverPhoto: artist.coverPhoto,
+                bio: artist.bio,
+                followerCount: artist.followerCount,
+                trackCount: artist.trackCount,
+                nextPage: artist.nextPage,
             });
         }
         setActiveView('artist');
     }, []);
 
-    const openPlaylist = useCallback((playlist: any) => {
+    const openArtistForTrack = useCallback(async (track: Track) => {
+        let youtubeArtist = track.artists?.find(artist => artist.id.startsWith('y:') && artist.id !== 'y:unknown');
+        if (track.id.startsWith('y:') && !youtubeArtist) {
+            try {
+                const resolvedTrack = await youtubeAPI.getTrack(track.id);
+                youtubeArtist = resolvedTrack.artists?.find(artist => artist.id.startsWith('y:') && artist.id !== 'y:unknown');
+            } catch { /* keep this action scoped to YouTube; don't guess another provider's profile */ }
+            if (!youtubeArtist && track.artist) {
+                try {
+                    const catalog = await youtubeAPI.searchCatalog(track.artist, 'channels', { limit: 10 });
+                    const normalizedName = track.artist.toLocaleLowerCase().replace(/\s*-\s*topic$/i, '').trim();
+                    const exactChannel = catalog.channels.find(channel => channel.name.toLocaleLowerCase().replace(/\s*-\s*topic$/i, '').trim() === normalizedName);
+                    if (exactChannel) youtubeArtist = { id: exactChannel.id, name: exactChannel.name, avatar: typeof exactChannel.avatar === 'string' ? exactChannel.avatar : undefined };
+                } catch { /* profile lookup is optional when YouTube doesn't return a channel match */ }
+            }
+        }
+        if (youtubeArtist) {
+            openArtist({
+                id: youtubeArtist.id,
+                name: youtubeArtist.name,
+                avatar: typeof youtubeArtist.avatar === 'string' ? youtubeArtist.avatar : '',
+                verified: youtubeArtist.verified,
+            });
+            return;
+        }
+        if (track.id.startsWith('y:')) return;
+        openArtist(track.artist || 'Unknown');
+    }, [openArtist]);
+
+    const openPlaylist = useCallback(async (playlist: any) => {
         if (typeof playlist === 'string') {
             // Special playlists (Liked Tracks, Local Files, etc.) — load from DB
             const slug = playlist.toLowerCase().replace(/\s/g, '-');
@@ -473,18 +509,56 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 });
             }
         } else {
-            setSelectedPlaylist({
+            const selected = {
                 id: playlist.id || playlist.title?.toLowerCase().replace(/\s/g, '-') || 'unknown',
                 title: playlist.title || 'Untitled Playlist',
-                creator: playlist.creator || 'Barashka',
+                creator: playlist.creator || (String(playlist.id || '').startsWith('y:') ? '' : 'Barashka'),
                 description: playlist.description || '',
                 cover: playlist.cover,
                 tracks: playlist.tracks || [],
+                trackCount: playlist.trackCount,
+                nextPage: playlist.nextPage,
                 createdAt: playlist.createdAt,
-            });
+                isLoading: Boolean(playlist.id?.startsWith('y:') && !playlist.tracks?.length),
+                loadError: undefined,
+            };
+            setSelectedPlaylist(selected);
+            setActiveView('playlist');
+            if (selected.id.startsWith('y:') && selected.isLoading) {
+                try {
+                    const result = await musicAPI.getPlaylist(selected.id);
+                    setSelectedPlaylist(current => current?.id === selected.id
+                        ? { ...current, title: result.playlist.title || current.title, creator: result.playlist.creator || current.creator, description: result.playlist.description || current.description, cover: result.playlist.cover || current.cover, tracks: result.tracks, trackCount: result.playlist.trackCount || result.tracks.length, nextPage: result.playlist.nextPage, isLoading: false, loadError: undefined }
+                        : current);
+                } catch {
+                    setSelectedPlaylist(current => current?.id === selected.id ? { ...current, isLoading: false, loadError: 'Could not load this YouTube playlist.' } : current);
+                    showToast('Could not load this YouTube playlist');
+                }
+            }
         }
         setActiveView('playlist');
-    }, [userPlaylists]);
+    }, [userPlaylists, showToast]);
+
+    const loadMorePlaylist = useCallback(async (requestedNextPage?: string) => {
+        if (!selectedPlaylist?.id.startsWith('y:')) return { tracks: [], nextPage: undefined };
+        const token = requestedNextPage || selectedPlaylist.nextPage;
+        if (!token) return { tracks: [], nextPage: undefined };
+        const playlistId = selectedPlaylist.id;
+        try {
+            const page = await musicAPI.getPlaylistNextPage(playlistId, token);
+            setSelectedPlaylist(current => {
+                if (!current || current.id !== playlistId) return current;
+                const tracks = [...(current.tracks || [])];
+                const known = new Set(tracks.map(track => track.id));
+                page.tracks.forEach(track => { if (!known.has(track.id)) tracks.push(track); });
+                return { ...current, tracks, nextPage: page.nextPage };
+            });
+            return page;
+        } catch {
+            showToast('Could not load more playlist videos');
+            return { tracks: [], nextPage: undefined };
+        }
+    }, [selectedPlaylist, showToast]);
 
     const setTheme = useCallback((val: 'light' | 'dark' | 'system') => {
         setThemeState(val);
@@ -540,9 +614,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             setActiveView,
             selectedArtist,
             openArtist,
+            openArtistForTrack,
 
             selectedPlaylist,
             openPlaylist,
+            loadMorePlaylist,
             refreshPlaylists,
             userPlaylists,
             addTrackToPlaylist,

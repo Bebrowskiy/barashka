@@ -81,20 +81,20 @@ export default function LocalFilesView({ onMenuClick }: { onMenuClick?: () => vo
 
     return (
         <div
-            className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32"
+            className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
             onDragLeave={handleDragLeave}
         >
-            <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl border-b border-slate-100 dark:border-white/[0.02] pb-4 pt-8 px-6 sm:px-10 flex flex-col gap-6">
+            <div className="sticky top-0 z-20 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl border-b border-slate-100 dark:border-white/[0.02] pb-4 pt-5 sm:pt-8 px-4 sm:px-10 flex flex-col gap-4 sm:gap-6">
                 <div className="flex items-center gap-4">
-                    <button onClick={onMenuClick} className="md:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0">
+                    <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0">
                         <FolderOpen className="w-6 h-6" />
                     </button>
-                    <h1 className="text-4xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('local-files-title')}</h1>
+                    <h1 className="text-3xl sm:text-5xl font-display font-black text-slate-900 dark:text-white tracking-tight">{t('local-files-title')}</h1>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <button
                         onClick={() => fileInputRef.current?.click()}
                         className="flex items-center gap-2 px-5 py-2.5 bg-indigo-600 dark:bg-indigo-500 text-white rounded-full font-bold text-sm shadow-md shadow-indigo-200 dark:shadow-indigo-500/20 hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors"
@@ -111,7 +111,7 @@ export default function LocalFilesView({ onMenuClick }: { onMenuClick?: () => vo
                             {t('local-files-play-all')}
                         </button>
                     )}
-                    <span className="text-[13px] font-bold text-slate-400 dark:text-slate-500 ml-auto">
+                    <span className="text-[12px] sm:text-[13px] font-bold text-slate-400 dark:text-slate-500 ml-auto">
                         {tracks.length} {t('local-files-tracks')}
                     </span>
                 </div>
@@ -134,7 +134,7 @@ export default function LocalFilesView({ onMenuClick }: { onMenuClick?: () => vo
                 </div>
             )}
 
-            <div className="px-6 sm:px-10 py-8">
+            <div className="px-4 sm:px-10 py-6 sm:py-8">
                 {loading ? (
                     <div className="flex justify-center py-20">
                         <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin" />

@@ -9,6 +9,9 @@ node_modules/
 
 # Build outputs
 dist/
+release-assets/
+*.jks
+*.keystore
 build/
 out/
 

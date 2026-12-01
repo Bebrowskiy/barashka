@@ -2,12 +2,14 @@ import { type Track, type Album, type Artist, type QualityPreset, type SearchRes
 import { youtubeAPI } from './youtube-api';
 import { jamendoAPI } from './jamendo-api';
 import { internetArchiveAPI } from './internet-archive-api';
+import { audiusAPI } from './audius-api';
 import { musicProviderSettings } from './storage';
 
 function getProviderFromId(id: string): string {
     if (id.startsWith('y:')) return 'youtube';
     if (id.startsWith('j:')) return 'jamendo';
     if (id.startsWith('ia:')) return 'internet_archive';
+    if (id.startsWith('a:')) return 'audius';
     return musicProviderSettings.get();
 }
 
@@ -47,6 +49,7 @@ class MusicAPIClient {
         if (id.startsWith('y:')) return id.slice(2);
         if (id.startsWith('j:')) return id.slice(2);
         if (id.startsWith('ia:')) return id.slice(2);
+        if (id.startsWith('a:')) return id.slice(2);
         return id;
     }
 
@@ -73,7 +76,10 @@ class MusicAPIClient {
         }
         if (this.getActiveProvider() === 'jamendo') {
             return jamendoAPI.searchTracks(query, options);
-        }
+      }
+        if (this.getActiveProvider() === 'audius') {
+            return audiusAPI.searchTracks(query, options);
+      }
         return youtubeAPI.searchTracks(query, { limit: options.limit, signal: options.signal });
     }
 
@@ -100,6 +106,7 @@ class MusicAPIClient {
     async getTrack(id: string, _quality?: QualityPreset): Promise<Track> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getTrack(id);
         if (id.startsWith('j:')) return jamendoAPI.getTrack(id);
+        if (id.startsWith('a:')) return audiusAPI.getTrack(id);
         return youtubeAPI.getTrack(id);
     }
 

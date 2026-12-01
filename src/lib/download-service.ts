@@ -31,6 +31,15 @@ class DownloadService {
     }
 
     async downloadTrack(track: Track): Promise<void> {
+        if (track.id.startsWith('y:')) {
+            this.notify({
+                trackId: track.id,
+                state: 'error',
+                progress: 0,
+                error: 'Use YouTube’s official offline features to save this video.',
+            });
+            return;
+        }
         if (this.activeDownloads.has(track.id)) return;
 
         const controller = new AbortController();

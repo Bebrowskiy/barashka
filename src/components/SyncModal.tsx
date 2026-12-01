@@ -371,6 +371,7 @@ export default function SyncModal({ isOpen, onClose }: { isOpen: boolean; onClos
                                                 <div className="flex justify-between"><span className="text-slate-500">Queue</span><span className="font-bold text-slate-900 dark:text-white">{previewData.queue?.queue.length || 0}</span></div>
                                             </div>
                                             <p className="text-xs text-slate-400 text-right">{formatDataSize(getDataSize(previewData))}</p>
+                                            <p className="text-xs text-slate-500 dark:text-slate-400">Service API keys and tokens are excluded from sync exports. Configure them separately on each device.</p>
                                         </div>
                                     )}
 

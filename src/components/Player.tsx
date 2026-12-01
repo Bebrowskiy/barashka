@@ -20,6 +20,7 @@ export default function Player() {
         isQueueOpen, setIsQueueOpen,
         isAudioPanelOpen, setIsAudioPanelOpen,
         openArtist,
+        openArtistForTrack,
         showToast,
         currentTime,
         duration,
@@ -61,16 +62,16 @@ export default function Player() {
 
     return (
         <>
-            <div className={`absolute bottom-0 sm:bottom-6 left-1/2 -translate-x-1/2 w-full sm:w-[95%] lg:w-[90%] max-w-[1200px] sm:rounded-[2.5rem] bg-white/80 dark:bg-[#121212]/80 backdrop-blur-2xl shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1),0_0_20px_rgba(0,0,0,0.05)] dark:shadow-none border-t sm:border border-slate-200 dark:border-white/[0.05] z-50 flex flex-col justify-center px-4 sm:px-6 h-[80px] sm:h-[96px] transition-all ${isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                <div className="flex items-center justify-between h-full gap-2 sm:gap-4 relative">
+            <div className={`absolute bottom-0 sm:bottom-6 left-1/2 -translate-x-1/2 w-full sm:w-[95%] lg:w-[90%] max-w-[1200px] sm:rounded-[2.5rem] bg-white/80 dark:bg-[#121212]/80 backdrop-blur-2xl shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1),0_0_20px_rgba(0,0,0,0.05)] dark:shadow-none border-t sm:border border-slate-200 dark:border-white/[0.05] z-50 flex flex-col justify-center px-3 sm:px-6 h-[76px] sm:h-[96px] pb-[env(safe-area-inset-bottom)] transition-all ${isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+                <div className="flex items-center justify-between h-full gap-1 sm:gap-4 relative min-w-0">
 
                     {/* LEFT: Track Info */}
-                    <div className="flex items-center gap-3 sm:gap-4 w-[60%] sm:w-[30%] min-w-0 pr-2">
+                    <div className="flex items-center gap-2 sm:gap-4 w-[34%] sm:w-[30%] min-w-0 pr-1 sm:pr-2">
                         <motion.div
                             layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}
                             whileHover={{ scale: 1.05 }}
                             whileTap={{ scale: 0.95 }}
-                            className="relative w-12 h-12 sm:w-16 sm:h-16 rounded-[1rem] overflow-hidden flex-shrink-0 shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] cursor-pointer group"
+                            className="relative w-10 h-10 sm:w-16 sm:h-16 rounded-xl sm:rounded-[1rem] overflow-hidden flex-shrink-0 shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] cursor-pointer group"
                             onClick={() => setIsFullscreen(true)}
                         >
                             {currentTrack?.cover ? (
@@ -99,7 +100,7 @@ export default function Player() {
                                 )}
                             </div>
                             <span
-                                onClick={() => currentTrack?.artist && openArtist(currentTrack.artist)}
+                                onClick={() => currentTrack?.artist && openArtistForTrack(currentTrack)}
                                 className="font-semibold text-[12px] sm:text-[13px] text-slate-500 dark:text-slate-400 truncate cursor-pointer hover:underline hover:text-indigo-600 dark:hover:text-indigo-400 transition-all"
                             >{currentTrack?.artist || t('player-unknown-artist')}</span>
                         </div>
@@ -116,8 +117,8 @@ export default function Player() {
                     </div>
 
                     {/* CENTER: Main Controls */}
-                    <div className="flex sm:flex-col items-center justify-end sm:justify-center flex-1 sm:max-w-[500px] gap-2">
-                        <div className="flex items-center gap-3 sm:gap-5">
+                    <div className="absolute left-1/2 -translate-x-1/2 w-[60%] md:relative md:left-auto md:translate-x-0 md:w-auto flex sm:flex-col items-center justify-center sm:justify-center md:flex-1 min-w-0 md:max-w-[500px] gap-2">
+                        <div className="flex items-center gap-1.5 sm:gap-5 max-[360px]:gap-1">
                             <motion.button
                                 whileHover={{ scale: 1.1 }}
                                 whileTap={{ scale: 0.9 }}
@@ -141,7 +142,7 @@ export default function Player() {
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
                                 transition={{ type: "spring", stiffness: 400, damping: 17 }}
-                                className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center bg-indigo-600 dark:bg-indigo-500 text-white rounded-full shadow-lg shadow-indigo-200 dark:shadow-indigo-500/20 hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors flex-shrink-0"
+                                className="w-11 h-11 sm:w-14 sm:h-14 max-[360px]:w-10 max-[360px]:h-10 flex items-center justify-center bg-indigo-600 dark:bg-indigo-500 text-white rounded-full shadow-lg shadow-indigo-200 dark:shadow-indigo-500/20 hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors flex-shrink-0"
                             >
                                 {isPlaying ? (
                                     <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
@@ -202,14 +203,14 @@ export default function Player() {
                             <SlidersHorizontal className="w-4 h-4 lg:w-5 lg:h-5" strokeWidth={2.5} />
                         </motion.button>
 
-                        <motion.button
+                        {!currentTrack?.id.startsWith('y:') && <motion.button
                             whileHover={{ scale: 1.1 }}
                             whileTap={{ scale: 0.9 }}
                             className="text-slate-400 dark:text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
                             onClick={() => { if (currentTrack) { downloadService.downloadTrack(currentTrack); showToast(t('player-downloading')); } }}
                         >
                             <Download className="w-4 h-4 lg:w-5 lg:h-5" strokeWidth={2.5} />
-                        </motion.button>
+                        </motion.button>}
 
                         <motion.button
                             whileHover={{ scale: 1.1 }}

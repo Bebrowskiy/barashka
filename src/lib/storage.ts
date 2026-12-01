@@ -112,6 +112,12 @@ export const musicProviderSettings = createSetting<MusicProvider>({
     defaultValue: 'youtube' as MusicProvider,
 });
 
+export type SearchProvider = 'youtube' | 'audius' | 'internet_archive' | 'jamendo';
+export const searchProviderSettings = createSetting<SearchProvider[]>({
+    key: 'barashka-search-providers',
+    defaultValue: ['youtube', 'audius', 'internet_archive', 'jamendo'],
+});
+
 // Jamendo settings
 export const jamendoSettings = createSetting<{
     clientId: string;
@@ -121,6 +127,20 @@ export const jamendoSettings = createSetting<{
     defaultValue: {
         clientId: '',
         audioFormat: 'mp32',
+    },
+});
+
+// Audius settings
+export const audiusSettings = createSetting<{
+    appName: string;
+    preferredNode: string;
+    cacheTTL: number;
+}>({
+    key: 'barashka-audius',
+    defaultValue: {
+        appName: 'BARASHKA_PLAYER',
+        preferredNode: '',
+        cacheTTL: 30 * 60 * 1000,
     },
 });
 

@@ -1,6 +1,6 @@
 import type React from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Mic2, ChevronDown, MoreHorizontal, ListMusic, Heart, User, Share2, Download, ListPlus, X } from 'lucide-react';
+import { Play, Pause, SkipBack, SkipForward, Shuffle, Repeat, Volume2, VolumeX, Mic2, ChevronDown, MoreHorizontal, ListMusic, Heart, User, Share2, Download, ListPlus, X, ExternalLink } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { useI18n } from '../lib/i18n';
 import { audioEngine } from '../lib/audio-engine';
@@ -8,6 +8,7 @@ import { lyricsAPI, type LyricLine, type LyricsData } from '../lib/lyrics-api';
 import { downloadService } from '../lib/download-service';
 import { shareService } from '../lib/share-service';
 import { useState, useEffect, useRef, useCallback } from 'react';
+import YouTubeStage from './YouTubeStage';
 
 export default function FullscreenPlayer() {
     const { t } = useI18n();
@@ -20,6 +21,7 @@ export default function FullscreenPlayer() {
         volume, setVolume,
         isFullscreen, setIsFullscreen,
         openArtist,
+        openArtistForTrack,
         showToast, playTrack,
         currentTime,
         duration,
@@ -35,6 +37,26 @@ export default function FullscreenPlayer() {
     const [lyricsLoading, setLyricsLoading] = useState(false);
     const [activeLyricIndex, setActiveLyricIndex] = useState(-1);
     const lyricsContainerRef = useRef<HTMLDivElement>(null);
+    const lastScrolledLyricIndexRef = useRef(-1);
+    const isYouTubeTrack = currentTrack?.id.startsWith('y:') ?? false;
+
+    const closeFullscreen = useCallback(() => {
+        if (isYouTubeTrack) audioEngine.pausePlayback();
+        setIsFullscreen(false);
+    }, [isYouTubeTrack, setIsFullscreen]);
+
+    useEffect(() => {
+        if (!isFullscreen && isYouTubeTrack && isPlaying) audioEngine.pausePlayback();
+    }, [isFullscreen, isYouTubeTrack, isPlaying]);
+
+    useEffect(() => {
+        if (!isYouTubeTrack) return;
+        const pauseWhenHidden = () => {
+            if (document.hidden) audioEngine.pausePlayback();
+        };
+        document.addEventListener('visibilitychange', pauseWhenHidden);
+        return () => document.removeEventListener('visibilitychange', pauseWhenHidden);
+    }, [isYouTubeTrack]);
 
     // Fetch lyrics when track changes
     useEffect(() => {
@@ -42,6 +64,7 @@ export default function FullscreenPlayer() {
 
         setLyrics(null);
         setActiveLyricIndex(-1);
+        lastScrolledLyricIndexRef.current = -1;
         setLyricsLoading(true);
 
         const controller = new AbortController();
@@ -59,40 +82,35 @@ export default function FullscreenPlayer() {
         return () => controller.abort();
     }, [currentTrack?.id]);
 
-    // Sync active lyric index with current time
+    // Keep the highlighted lyric in sync during playback and when the user seeks while paused.
     useEffect(() => {
-        if (!lyrics || lyrics.lines.length === 0 || !isPlaying) return;
+        if (!lyrics?.lines.length) {
+            setActiveLyricIndex(-1);
+            return;
+        }
 
-        const findActiveLine = () => {
-            const time = audioEngine.getAudioElement().currentTime;
-            let idx = -1;
-            for (let i = 0; i < lyrics.lines.length; i++) {
-                if (time >= lyrics.lines[i].time) {
-                    idx = i;
-                } else {
-                    break;
-                }
+        let low = 0;
+        let high = lyrics.lines.length - 1;
+        let activeIndex = -1;
+        while (low <= high) {
+            const middle = (low + high) >> 1;
+            if (lyrics.lines[middle].time <= currentTime) {
+                activeIndex = middle;
+                low = middle + 1;
+            } else {
+                high = middle - 1;
             }
-            return idx;
-        };
+        }
+        setActiveLyricIndex(activeIndex);
 
-        const interval = setInterval(() => {
-            const idx = findActiveLine();
-            if (idx !== activeLyricIndex) {
-                setActiveLyricIndex(idx);
-
-                // Auto-scroll to active line
-                if (lyricsContainerRef.current && idx >= 0) {
-                    const activeEl = lyricsContainerRef.current.querySelector(`[data-lyric-idx="${idx}"]`);
-                    if (activeEl) {
-                        activeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                    }
-                }
-            }
-        }, 250);
-
-        return () => clearInterval(interval);
-    }, [lyrics, isPlaying, activeLyricIndex]);
+        if (activeTab !== 'lyrics') {
+            lastScrolledLyricIndexRef.current = -1;
+        } else if (activeIndex >= 0 && activeIndex !== lastScrolledLyricIndexRef.current) {
+            const activeElement = lyricsContainerRef.current?.querySelector(`[data-lyric-idx="${activeIndex}"]`);
+            activeElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            lastScrolledLyricIndexRef.current = activeIndex;
+        }
+    }, [lyrics, currentTime, activeTab]);
 
     const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -113,6 +131,9 @@ export default function FullscreenPlayer() {
     };
 
     const hasSyncedLyrics = lyrics && lyrics.lines.length > 0;
+    const lyricSearchQuery = encodeURIComponent(`${currentTrack?.artist || ''} ${currentTrack?.title || ''}`.trim());
+    const geniusSearchUrl = `https://genius.com/search?q=${lyricSearchQuery}`;
+    const musixmatchSearchUrl = `https://www.musixmatch.com/search/${lyricSearchQuery}`;
 
     return (
         <AnimatePresence>
@@ -138,18 +159,18 @@ export default function FullscreenPlayer() {
                         <div className="absolute inset-0 bg-black/50" />
                     </div>
 
-                    <div className="relative z-10 flex-1 flex flex-col h-[100dvh] overflow-hidden">
+                    <div className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden">
                         {/* Top Bar */}
-                        <div className="flex items-center justify-between p-6 flex-shrink-0">
-                            <button onClick={() => setIsFullscreen(false)} className="p-3 bg-white/10 hover:bg-white/20 rounded-full transition-colors backdrop-blur-md">
-                                <ChevronDown className="w-6 h-6 text-white" />
+                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4 px-3 py-3 sm:p-6 flex-shrink-0">
+                            <button onClick={closeFullscreen} aria-label="Close player" className="p-2 sm:p-3 bg-white/10 hover:bg-white/20 rounded-full transition-colors backdrop-blur-md">
+                                <ChevronDown className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                             </button>
 
-                            <div className="flex bg-white/10 p-1 rounded-full backdrop-blur-md">
-                                <button onClick={() => setActiveTab('player')} className={`px-4 sm:px-6 py-1.5 rounded-full text-[13px] font-bold transition-colors ${activeTab === 'player' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
+                            <div className="justify-self-center flex bg-white/10 p-1 rounded-full backdrop-blur-md max-w-full">
+                                <button onClick={() => setActiveTab('player')} className={`px-3 sm:px-6 py-1.5 rounded-full text-[12px] sm:text-[13px] font-bold transition-colors ${activeTab === 'player' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
                                     Player
                                 </button>
-                                <button onClick={() => setActiveTab('lyrics')} className={`px-4 sm:px-6 py-1.5 rounded-full text-[13px] font-bold transition-colors ${activeTab === 'lyrics' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
+                                <button onClick={() => setActiveTab('lyrics')} className={`px-3 sm:px-6 py-1.5 rounded-full text-[12px] sm:text-[13px] font-bold transition-colors ${activeTab === 'lyrics' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
                                     <div className="flex items-center gap-2">
                                         Lyrics
                                         {isPlaying && activeTab === 'lyrics' && (
@@ -161,14 +182,14 @@ export default function FullscreenPlayer() {
                                         )}
                                     </div>
                                 </button>
-                                <button onClick={() => setActiveTab('queue')} className={`px-4 sm:px-6 py-1.5 rounded-full text-[13px] font-bold transition-colors ${activeTab === 'queue' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
+                                <button onClick={() => setActiveTab('queue')} className={`px-3 sm:px-6 py-1.5 rounded-full text-[12px] sm:text-[13px] font-bold transition-colors ${activeTab === 'queue' ? 'bg-white/20 text-white' : 'text-white/60 hover:text-white'}`}>
                                     Queue
                                 </button>
                             </div>
 
                             <div className="relative">
-                                <button onClick={() => setIsMenuOpen(!isMenuOpen)} className={`p-3 rounded-full transition-colors backdrop-blur-md ${isMenuOpen ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'}`}>
-                                    <MoreHorizontal className="w-6 h-6 text-white" />
+                                <button onClick={() => setIsMenuOpen(!isMenuOpen)} aria-label="Player menu" className={`p-2 sm:p-3 rounded-full transition-colors backdrop-blur-md ${isMenuOpen ? 'bg-white/30' : 'bg-white/10 hover:bg-white/20'}`}>
+                                    <MoreHorizontal className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                                 </button>
                                 <AnimatePresence>
                                     {isMenuOpen && (
@@ -179,7 +200,7 @@ export default function FullscreenPlayer() {
                                                     <ListPlus className="w-4 h-4" /> Add to Playlist
                                                 </button>
                                                 {currentTrack?.artist && (
-                                                        <button onClick={() => { setIsMenuOpen(false); setIsFullscreen(false); openArtist(currentTrack.artist!); }} className="flex items-center gap-3 px-4 py-3 text-[14px] font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors w-full text-left">
+                                                <button onClick={() => { setIsMenuOpen(false); closeFullscreen(); openArtistForTrack(currentTrack); }} className="flex items-center gap-3 px-4 py-3 text-[14px] font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors w-full text-left">
                                                         <User className="w-4 h-4" /> {t('fullscreen-go-artist')}
                                                     </button>
                                                 )}
@@ -187,9 +208,9 @@ export default function FullscreenPlayer() {
                                                 <button onClick={async () => { setIsMenuOpen(false); if (currentTrack) { const ok = await shareService.shareTrack(currentTrack); if (ok) showToast(t('player-link-copied')); } }} className="flex items-center gap-3 px-4 py-3 text-[14px] font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors w-full text-left">
                                                     <Share2 className="w-4 h-4" /> {t('fullscreen-share')}
                                                 </button>
-                                                <button onClick={() => { setIsMenuOpen(false); if (currentTrack) { downloadService.downloadTrack(currentTrack); showToast(t('player-downloading')); } }} className="flex items-center gap-3 px-4 py-3 text-[14px] font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors w-full text-left">
+                                                {!isYouTubeTrack && <button onClick={() => { setIsMenuOpen(false); if (currentTrack) { downloadService.downloadTrack(currentTrack); showToast(t('player-downloading')); } }} className="flex items-center gap-3 px-4 py-3 text-[14px] font-medium text-slate-200 hover:text-white hover:bg-white/10 transition-colors w-full text-left">
                                                     <Download className="w-4 h-4" /> {t('fullscreen-download')}
-                                                </button>
+                                                </button>}
                                             </motion.div>
                                         </>
                                     )}
@@ -198,24 +219,29 @@ export default function FullscreenPlayer() {
                         </div>
 
                         {/* Main Content Area */}
-                        <div className="flex-1 overflow-hidden relative">
+                        <div className="flex-1 min-h-0 overflow-hidden relative">
+                            {isYouTubeTrack && currentTrack && (
+                                <div className="absolute z-20 top-0 left-4 right-4">
+                                    <YouTubeStage track={currentTrack} />
+                                </div>
+                            )}
                             <AnimatePresence mode="wait">
                                 {activeTab === 'player' ? (
-                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className="absolute inset-0 flex flex-col px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-8">
-                                        <div className="flex-1 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-16">
-                                            <motion.div className="w-full max-w-[320px] lg:max-w-[480px] aspect-square rounded-[2rem] lg:rounded-[3rem] overflow-hidden shadow-2xl flex-shrink-0 relative group" layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}>
+                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col overflow-y-auto hide-scrollbar px-4 sm:px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-6 sm:pb-8`}>
+                                        <div className={`flex-1 min-h-full flex flex-col ${isYouTubeTrack ? '' : 'lg:flex-row'} items-center justify-center gap-5 sm:gap-8 lg:gap-12 xl:gap-16 py-3 sm:py-6`}>
+                                            {!isYouTubeTrack && <motion.div className="w-[min(76vw,34dvh,320px)] lg:w-[min(34vw,64dvh,480px)] aspect-square rounded-[1.5rem] sm:rounded-[2rem] lg:rounded-[3rem] overflow-hidden shadow-2xl flex-shrink-0 relative group" layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}>
                                                 {currentTrack?.cover ? (
                                                     <img src={currentTrack.cover} className="w-full h-full object-cover relative z-10 transition-transform duration-700 group-hover:scale-105" />
                                                 ) : (
                                                     <div className="w-full h-full bg-gradient-to-br from-indigo-500 to-purple-600" />
                                                 )}
-                                            </motion.div>
+                                            </motion.div>}
 
-                                            <div className="w-full max-w-[500px] flex flex-col justify-center">
-                                                <div className="flex items-start justify-between mb-8 z-10">
+                                            <div className="w-full max-w-[500px] min-w-0 flex flex-col justify-center">
+                                                <div className="flex items-start justify-between mb-4 sm:mb-8 z-10">
                                                     <div className="flex flex-col min-w-0 pr-4">
-                                                        <h2 className="text-3xl lg:text-5xl font-display font-black text-white mb-2 truncate">{currentTrack?.title || t('right-no-track')}</h2>
-                                                        <p onClick={() => { if (currentTrack?.artist) { setIsFullscreen(false); openArtist(currentTrack.artist); } }} className="text-lg lg:text-2xl font-bold text-white/60 truncate cursor-pointer hover:underline hover:text-white w-fit transition-colors">{currentTrack?.artist || t('player-unknown-artist')}</p>
+                                                        <h2 className="text-2xl sm:text-3xl lg:text-5xl font-display font-black text-white mb-1 sm:mb-2 truncate">{currentTrack?.title || t('right-no-track')}</h2>
+                                                        <p onClick={() => { if (currentTrack?.artist) { setIsFullscreen(false); openArtistForTrack(currentTrack); } }} className="text-lg lg:text-2xl font-bold text-white/60 truncate cursor-pointer hover:underline hover:text-white w-fit transition-colors">{currentTrack?.artist || t('player-unknown-artist')}</p>
                                                     </div>
                                                     {currentTrack && (
                                                         <button className={`p-4 rounded-full transition-colors flex-shrink-0 bg-white/10 hover:bg-white/20 backdrop-blur-md ${isLiked ? 'text-rose-400' : 'text-white'}`} onClick={(e) => { toggleLike(currentTrack.id, e); showToast(isLiked ? t('playlist-removed') : t('playlist-added')); }}>
@@ -224,7 +250,7 @@ export default function FullscreenPlayer() {
                                                     )}
                                                 </div>
 
-                                                <div className="w-full mb-8 z-10">
+                                                <div className="w-full mb-4 sm:mb-8 z-10">
                                                     <div className="h-2 w-full bg-white/20 rounded-full mb-4 cursor-pointer relative overflow-hidden group" onClick={handleSeek}>
                                                         <div className={`absolute left-0 top-0 h-full bg-white rounded-full flex items-center justify-end transition-[width] duration-75 ${isPlaying ? 'animate-[pulse_2s_infinite]' : ''}`} style={{ width: duration > 0 ? `${(currentTime / duration) * 100}%` : '0%' }}>
                                                             <div className="w-3 h-3 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 translate-x-1.5 transition-opacity"></div>
@@ -236,14 +262,14 @@ export default function FullscreenPlayer() {
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center justify-between mb-8 z-10">
+                                                <div className="flex items-center justify-between mb-4 sm:mb-8 z-10">
                                                     <button onClick={toggleShuffle} className={`transition-colors ${isShuffle ? 'text-indigo-400' : 'text-white/50 hover:text-white'}`}>
                                                         <Shuffle className="w-6 h-6 lg:w-7 lg:h-7" strokeWidth={2.5} />
                                                     </button>
                                                     <button onClick={() => audioEngine.playPrev()} className="text-white hover:text-indigo-400 transition-colors">
                                                         <SkipBack className="w-8 h-8 lg:w-10 lg:h-10 fill-current" />
                                                     </button>
-                                                    <motion.button onClick={togglePlay} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="w-20 h-20 lg:w-24 lg:h-24 flex items-center justify-center bg-white text-slate-900 rounded-full shadow-2xl hover:bg-indigo-50 transition-colors">
+                                                    <motion.button onClick={togglePlay} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 flex items-center justify-center bg-white text-slate-900 rounded-full shadow-2xl hover:bg-indigo-50 transition-colors flex-shrink-0">
                                                         {isPlaying ? <Pause className="w-8 h-8 lg:w-10 lg:h-10 fill-current" /> : <Play className="w-8 h-8 lg:w-10 lg:h-10 fill-current pl-2" />}
                                                     </motion.button>
                                                     <button onClick={() => audioEngine.playNext()} className="text-white hover:text-indigo-400 transition-colors">
@@ -272,7 +298,7 @@ export default function FullscreenPlayer() {
                                         </div>
                                     </motion.div>
                                 ) : activeTab === 'lyrics' ? (
-                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className="absolute inset-0 flex flex-col px-6 py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-32">
+                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-16 sm:pb-32`}>
                                         {lyricsLoading ? (
                                             <div className="flex items-center justify-center h-full">
                                                 <div className="flex gap-2">
@@ -282,7 +308,9 @@ export default function FullscreenPlayer() {
                                                 </div>
                                             </div>
                                         ) : hasSyncedLyrics ? (
-                                            <div ref={lyricsContainerRef} className="flex flex-col items-center justify-start min-h-full py-[40vh] space-y-5 lg:space-y-7 w-full overflow-y-auto hide-scrollbar" style={{ scrollBehavior: 'smooth' }}>
+                                            <>
+                                            <span className="absolute top-2 sm:top-3 left-1/2 -translate-x-1/2 max-w-[90%] truncate text-[9px] sm:text-[10px] font-black uppercase tracking-[0.16em] sm:tracking-[0.22em] text-indigo-200/55">Line-synced lyrics · {lyrics?.source}</span>
+                                            <div ref={lyricsContainerRef} className="flex flex-col items-center justify-start min-h-full py-[32vh] sm:py-[40vh] space-y-5 lg:space-y-7 w-full overflow-y-auto overflow-x-hidden hide-scrollbar scroll-py-[40vh]" style={{ scrollBehavior: 'smooth' }}>
                                                 {lyrics!.lines.map((line, index) => {
                                                     const isActive = index === activeLyricIndex;
                                                     const isPassed = index < activeLyricIndex;
@@ -293,43 +321,59 @@ export default function FullscreenPlayer() {
                                                             onClick={() => handleLyricClick(line)}
                                                             animate={{ opacity: isActive ? 1 : isPassed ? 0.3 : 0.5, scale: isActive ? 1.05 : 1, filter: isActive ? 'blur(0px)' : 'blur(1px)' }}
                                                             transition={{ duration: 0.3 }}
-                                                            className={`text-xl lg:text-4xl font-black cursor-pointer transition-all ${isActive ? 'text-white' : 'text-white/60 hover:text-white/80'}`}
+                                                            aria-current={isActive ? 'true' : undefined}
+                                                            className={`w-full max-w-full px-2 text-[clamp(1.05rem,4.4vw,2.25rem)] lg:text-4xl font-black leading-[1.2] [overflow-wrap:anywhere] cursor-pointer transition-all ${isActive ? 'text-indigo-100 drop-shadow-[0_0_22px_rgba(129,140,248,0.5)]' : 'text-white/60 hover:text-white/80'}`}
                                                         >
                                                             {line.text}
                                                         </motion.p>
                                                     );
                                                 })}
+                                                <a href={geniusSearchUrl} target="_blank" rel="noopener noreferrer" className="mt-10 inline-flex items-center gap-2 text-xs font-bold text-white/35 hover:text-white/70 transition-colors">
+                                                    Lyrics via LRCLIB <span className="text-white/20">·</span> Search on Genius <ExternalLink className="w-3 h-3" />
+                                                </a>
                                             </div>
+                                            </>
                                         ) : lyrics?.plainText ? (
                                             <div className="flex flex-col items-center justify-start min-h-full py-12 space-y-4 w-full overflow-y-auto hide-scrollbar">
                                                 {lyrics.plainText.split('\n').map((line, index) => (
                                                     <p key={index} className="text-lg lg:text-2xl text-white/60">{line}</p>
                                                 ))}
+                                                <a href={geniusSearchUrl} target="_blank" rel="noopener noreferrer" className="mt-8 inline-flex items-center gap-2 text-xs font-bold text-white/35 hover:text-white/70 transition-colors">
+                                                    Lyrics via LRCLIB <span className="text-white/20">·</span> Search on Genius <ExternalLink className="w-3 h-3" />
+                                                </a>
                                             </div>
                                         ) : (
                                             <div className="flex flex-col items-center justify-center h-full text-white/40">
                                                 <Mic2 className="w-16 h-16 mb-4 opacity-50" />
                                                                 <p className="text-lg font-bold">{t('fullscreen-no-lyrics')}</p>
                                                                 <p className="text-sm mt-1">{t('fullscreen-no-lyrics-desc')}</p>
+                                                <div className="flex flex-wrap justify-center gap-3 mt-6">
+                                                    <a href={geniusSearchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-sm font-bold text-white/80 transition-colors">
+                                                        Search Genius <ExternalLink className="w-3.5 h-3.5" />
+                                                    </a>
+                                                    <a href={musixmatchSearchUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-sm font-bold text-white/80 transition-colors">
+                                                        Search Musixmatch <ExternalLink className="w-3.5 h-3.5" />
+                                                    </a>
+                                                </div>
                                             </div>
                                         )}
                                     </motion.div>
                                 ) : (
-                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll className="absolute inset-0 flex flex-col px-6 py-8 overflow-y-auto hide-scrollbar max-w-4xl mx-auto w-full pb-32">
+                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-y-auto hide-scrollbar max-w-4xl mx-auto w-full pb-24 sm:pb-32`}>
                                         <div className="flex items-center justify-between mb-8">
                                             <h3 className="text-3xl font-display font-black text-white">{t('fullscreen-up-next')}</h3>
                                         </div>
                                         <div className="flex flex-col gap-3">
                                             <AnimatePresence>
                                                 {queue.map((track, idx) => (
-                                                    <motion.div layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9, x: -20 }} key={`${track.id}-${idx}`} transition={{ type: "spring", stiffness: 400, damping: 30 }} className="flex items-center gap-4 p-4 rounded-3xl hover:bg-white/10 transition-all group cursor-pointer border border-transparent hover:border-white/10">
+                                                    <motion.div layout initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.9, x: -20 }} key={`${track.id}-${idx}`} transition={{ type: "spring", stiffness: 400, damping: 30 }} className="flex items-center gap-2 sm:gap-4 p-2 sm:p-4 rounded-2xl sm:rounded-3xl hover:bg-white/10 transition-all group cursor-pointer border border-transparent hover:border-white/10">
                                                         <button className="text-white/20 hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity p-1" onClick={(e) => { e.stopPropagation(); removeFromQueue(idx); }}>
                                                             <X className="w-5 h-5" />
                                                         </button>
                                                         <div className="font-bold text-white/40 tabular-nums w-4 opacity-0 group-hover:opacity-100 transition-opacity" onClick={() => playTrack(track.id)}>
                                                             <Play className="w-4 h-4 fill-current" />
                                                         </div>
-                                                        <div className="relative w-14 h-14 rounded-2xl overflow-hidden shadow-md flex-shrink-0" onClick={() => playTrack(track.id)}>
+                                                        <div className="relative w-11 h-11 sm:w-14 sm:h-14 rounded-xl sm:rounded-2xl overflow-hidden shadow-md flex-shrink-0" onClick={() => playTrack(track.id)}>
                                                             {track.cover ? <img src={track.cover} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-slate-700" />}
                                                         </div>
                                                         <div className="flex flex-col min-w-0 flex-1" onClick={() => playTrack(track.id)}>

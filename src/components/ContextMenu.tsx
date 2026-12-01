@@ -95,12 +95,14 @@ export default function ContextMenu({
                 label: t('ctx-share'),
                 action: () => { shareService.shareTrack(track); onClose(); },
             },
-            {
-                icon: <Download className="w-4 h-4" />,
-                label: t('ctx-download'),
-                action: () => { downloadService.downloadTrack(track); onClose(); },
-            },
-            { icon: null, label: '', action: () => {} }, // separator
+            ...(track.id.startsWith('y:') ? [] : [
+                {
+                    icon: <Download className="w-4 h-4" />,
+                    label: t('ctx-download'),
+                    action: () => { downloadService.downloadTrack(track); onClose(); },
+                },
+                { icon: null, label: '', action: () => {} }, // separator
+            ]),
             {
                 icon: <ExternalLink className="w-4 h-4" />,
                 label: t('ctx-open-original'),

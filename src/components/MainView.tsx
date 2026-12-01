@@ -1,11 +1,13 @@
 import type React from 'react';
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Search, Clock, Play, Pause, Heart, Menu, Loader2, RefreshCw, Music, Disc, User, X, History } from 'lucide-react';
+import { Search, Clock, Play, Pause, Heart, Menu, Loader2, RefreshCw, Music, Disc, User, X, History, SlidersHorizontal, Clapperboard, ListMusic, Users, BadgeCheck, ExternalLink, ListPlus } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { usePlayer } from '../context/PlayerContext';
 import { musicAPI } from '../lib/music-api';
 import { db } from '../lib/db';
-import { shouldHideTrack, blockTrack } from '../lib/storage';
+import { shouldHideTrack, blockTrack, searchProviderSettings, type SearchProvider } from '../lib/storage';
+import type { SearchProviderResult } from '../lib/music-api';
+import { youtubeAPI, type YouTubeSearchCatalog, type YouTubeSearchFilter } from '../lib/youtube-api';
 import { useI18n } from '../lib/i18n';
 import ContextMenu from './ContextMenu';
 import AddToPlaylistPicker from './AddToPlaylistPicker';
@@ -14,16 +16,29 @@ import type { Track } from '../types';
 interface MainViewProps {
     onMenuClick?: () => void;
     onOpenHistory?: () => void;
-    resetKey?: number;
 }
 
-export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainViewProps) {
+export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) {
+    const searchCategories = [
+        { id: 'all', label: 'All', icon: Search },
+        { id: 'songs', label: 'Songs', icon: Music },
+        { id: 'videos', label: 'Videos', icon: Clapperboard },
+        { id: 'playlists', label: 'Mixes & playlists', icon: ListMusic },
+        { id: 'channels', label: 'Channels', icon: Users },
+    ] as const;
+    const searchProviders: { id: SearchProvider; label: string }[] = [
+        { id: 'youtube', label: 'YouTube' },
+        { id: 'audius', label: 'Audius' },
+        { id: 'internet_archive', label: 'Archive' },
+        { id: 'jamendo', label: 'Jamendo' },
+    ];
     const {
         currentTrack,
         isPlaying,
         likedTracks, toggleLike,
         activeMix, toggleMix,
         openArtist,
+        openArtistForTrack,
         openPlaylist,
         showToast,
         playTrackWithQueue,
@@ -42,8 +57,16 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
     const [loadingArtists, setLoadingArtists] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState<{ tracks: Track[]; albums: any[]; artists: any[] }>({ tracks: [], albums: [], artists: [] });
+    const [searchCategory, setSearchCategory] = useState<(typeof searchCategories)[number]['id']>('all');
+    const [youtubeCatalog, setYoutubeCatalog] = useState<YouTubeSearchCatalog | null>(null);
+    const [loadingMoreYoutube, setLoadingMoreYoutube] = useState(false);
     const [isSearching, setIsSearching] = useState(false);
+    const [searchHasMoreTracks, setSearchHasMoreTracks] = useState(false);
+    const [searchTrackLimit, setSearchTrackLimit] = useState(8);
+    const [enabledSearchProviders, setEnabledSearchProviders] = useState<SearchProvider[]>(() => searchProviderSettings.get());
+    const [searchProviderStatus, setSearchProviderStatus] = useState<SearchProviderResult[]>([]);
     const searchTimerRef = useRef<ReturnType<typeof setTimeout>>();
+    const searchGenerationRef = useRef(0);
     const [contextMenu, setContextMenu] = useState<{ isOpen: boolean; track: Track | null; position: { x: number; y: number } }>({ isOpen: false, track: null, position: { x: 0, y: 0 } });
     const [addToPlaylistTrack, setAddToPlaylistTrack] = useState<Track | null>(null);
     const [searchHistory, setSearchHistory] = useState<string[]>(() => {
@@ -55,13 +78,6 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
     const searchInputRef = useRef<HTMLInputElement>(null);
 
     // Load content on mount
-    // Clear search when navigating back to home
-    useEffect(() => {
-        setSearchQuery('');
-        setSearchResults({ tracks: [], albums: [], artists: [] });
-        setIsSearchFocused(false);
-    }, [resetKey]);
-
     useEffect(() => {
         loadContent();
     }, []);
@@ -194,31 +210,79 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
         localStorage.removeItem('barashka-search-history');
     }, []);
 
-    const handleSearch = useCallback((query: string) => {
+    const handleSearch = useCallback((query: string, trackLimit = 8) => {
         setSearchQuery(query);
+        setSearchTrackLimit(trackLimit);
+        setSearchHasMoreTracks(false);
+        const generation = ++searchGenerationRef.current;
         if (searchTimerRef.current) clearTimeout(searchTimerRef.current);
 
         if (!query.trim()) {
             setSearchResults({ tracks: [], albums: [], artists: [] });
+            setYoutubeCatalog(null);
+            setSearchHasMoreTracks(false);
+            setSearchTrackLimit(8);
+            setSearchProviderStatus([]);
             setIsSearching(false);
             return;
         }
 
         searchTimerRef.current = setTimeout(async () => {
             setIsSearching(true);
-            const [tracksResult, albumsResult, artistsResult] = await Promise.allSettled([
-                musicAPI.searchTracks(query, { limit: 8 }),
-                musicAPI.searchAlbums(query, { limit: 6 }),
-                musicAPI.searchArtists(query, { limit: 4 }),
-            ]);
+            setYoutubeCatalog(null);
+            setSearchProviderStatus(enabledSearchProviders.map(provider => ({ provider, status: 'empty', count: 0 })));
+            const shouldSearchTracks = searchCategory === 'all' || searchCategory === 'songs';
+            const catalogFilter: YouTubeSearchFilter = searchCategory === 'videos' ? 'videos' : searchCategory === 'playlists' ? 'playlists' : searchCategory === 'channels' ? 'channels' : 'all';
+            const shouldSearchCatalog = enabledSearchProviders.includes('youtube') && (searchCategory === 'all' || searchCategory === 'videos' || searchCategory === 'playlists' || searchCategory === 'channels');
+            const trackTask = shouldSearchTracks
+                ? musicAPI.searchTracksDetailed(query, { limit: trackLimit, providers: enabledSearchProviders, youtubeFilter: searchCategory === 'songs' ? 'music_songs' : undefined })
+                : Promise.resolve(null);
+            const catalogTask = shouldSearchCatalog
+                ? youtubeAPI.searchCatalog(query, catalogFilter, { limit: searchCategory === 'all' ? 18 : trackLimit })
+                : Promise.resolve(null);
+            const [tracksSettled, catalogSettled] = await Promise.allSettled([trackTask, catalogTask]);
+            if (generation !== searchGenerationRef.current) return;
+            const detailedResults = tracksSettled.status === 'fulfilled' ? tracksSettled.value : null;
+            const catalog = catalogSettled.status === 'fulfilled' ? catalogSettled.value : null;
+            const catalogFailed = catalogSettled.status === 'rejected';
+            const visibleTracks = searchCategory === 'videos'
+                ? (catalog?.videos || []).filter(t => !shouldHideTrack(t))
+                : (detailedResults?.result.items || []).filter(t => !shouldHideTrack(t));
+            let providerStatuses: SearchProviderResult[] = detailedResults?.providers || [];
+            if (shouldSearchCatalog && (catalogFailed || (catalog && !providerStatuses.some(item => item.provider === 'youtube')))) {
+                providerStatuses = [...providerStatuses.filter(item => item.provider !== 'youtube'), {
+                    provider: 'youtube',
+                    status: catalogFailed ? 'error' : catalog!.videos.length > 0 || catalog!.playlists.length > 0 || catalog!.channels.length > 0 ? 'success' : 'empty',
+                    count: catalog?.videos.length || catalog?.playlists.length || catalog?.channels.length || 0,
+                }];
+            }
+            setSearchProviderStatus(providerStatuses);
+            if (catalog) setYoutubeCatalog(catalog);
             setSearchResults({
-                tracks: (tracksResult.status === 'fulfilled' ? tracksResult.value.items : []).filter(t => !shouldHideTrack(t)),
-                albums: albumsResult.status === 'fulfilled' ? albumsResult.value.items : [],
-                artists: artistsResult.status === 'fulfilled' ? artistsResult.value.items : [],
+                tracks: visibleTracks,
+                albums: searchCategory === 'all' || searchCategory === 'playlists' ? catalog?.playlists || [] : [],
+                artists: searchCategory === 'all' || searchCategory === 'channels' ? catalog?.channels || [] : [],
             });
+            setSearchHasMoreTracks(searchCategory === 'videos'
+                ? Boolean(catalog?.nextPage)
+                : Boolean(detailedResults && detailedResults.result.totalNumberOfItems > visibleTracks.length));
             setIsSearching(false);
         }, 300);
-    }, []);
+    }, [enabledSearchProviders, searchCategory]);
+
+    useEffect(() => {
+        if (searchQuery.trim()) handleSearch(searchQuery);
+    }, [handleSearch]);
+
+    const toggleSearchProvider = (provider: SearchProvider) => {
+        setEnabledSearchProviders(current => {
+            const next = current.includes(provider)
+                ? current.filter(item => item !== provider)
+                : [...current, provider];
+            searchProviderSettings.set(next);
+            return next;
+        });
+    };
 
     const handleSearchKeyDown = useCallback((e: React.KeyboardEvent) => {
         if (e.key === 'Enter' && searchQuery.trim()) {
@@ -227,18 +291,56 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
         if (e.key === 'Escape') {
             setSearchQuery('');
             setSearchResults({ tracks: [], albums: [], artists: [] });
+            setYoutubeCatalog(null);
+            setSearchHasMoreTracks(false);
+            setSearchTrackLimit(8);
+            setSearchProviderStatus([]);
             searchInputRef.current?.blur();
         }
     }, [searchQuery, saveToHistory]);
 
     const isMixActive = activeMix === 'daily-fluff' && isPlaying;
+    const allSearchProvidersFailed = enabledSearchProviders.length > 0 &&
+        enabledSearchProviders.every(provider => searchProviderStatus.find(item => item.provider === provider)?.status === 'error');
+
+    const providerLabel = (id: string) => {
+        if (id.startsWith('y:')) return 'YouTube';
+        if (id.startsWith('a:')) return 'Audius';
+        if (id.startsWith('ia:')) return 'Archive';
+        if (id.startsWith('j:')) return 'Jamendo';
+        return 'Local';
+    };
+
+    const openTrackArtist = (track: Track) => {
+        openArtistForTrack(track);
+    };
+
+    const loadMoreYouTube = async () => {
+        if (!youtubeCatalog?.nextPage || loadingMoreYoutube) return;
+        const generation = searchGenerationRef.current;
+        setLoadingMoreYoutube(true);
+        try {
+            const nextPage = await youtubeAPI.searchCatalog(searchQuery, youtubeCatalog.filter, { limit: 18, nextPage: youtubeCatalog.nextPage });
+            if (generation !== searchGenerationRef.current) return;
+            setYoutubeCatalog(nextPage);
+            setSearchResults(current => ({
+                tracks: searchCategory === 'all' || searchCategory === 'videos' ? mergeUniqueTracks(current.tracks, nextPage.videos.filter(track => !shouldHideTrack(track))) : current.tracks,
+                albums: searchCategory === 'all' || searchCategory === 'playlists' ? mergeUniqueById(current.albums, nextPage.playlists) : current.albums,
+                artists: searchCategory === 'all' || searchCategory === 'channels' ? mergeUniqueById(current.artists, nextPage.channels) : current.artists,
+            }));
+        } catch {
+            showToast('Could not load more YouTube results');
+        } finally {
+            setLoadingMoreYoutube(false);
+        }
+    };
 
     return (
-        <div className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
 
             {/* Top Bar */}
             <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center gap-4 border-b border-transparent dark:border-white/[0.02]">
-                <button onClick={onMenuClick} className="md:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
+                <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
                     <Menu className="w-6 h-6" />
                 </button>
 
@@ -259,7 +361,7 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
                         <Loader2 className="w-5 h-5 absolute right-5 top-1/2 -translate-y-1/2 text-indigo-500 animate-spin" />
                     ) : searchQuery ? (
                         <button
-                            onClick={() => { setSearchQuery(''); setSearchResults({ tracks: [], albums: [], artists: [] }); searchInputRef.current?.focus(); }}
+                            onClick={() => { setSearchQuery(''); setSearchResults({ tracks: [], albums: [], artists: [] }); setSearchHasMoreTracks(false); setSearchTrackLimit(8); searchInputRef.current?.focus(); }}
                             className="absolute right-4 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors"
                         >
                             <X className="w-4 h-4" />
@@ -338,6 +440,25 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
                             <h2 className="text-2xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight">Search Results</h2>
                         </div>
 
+                        <div className="flex gap-2 overflow-x-auto hide-scrollbar -mt-4 pb-1" aria-label="Search result type">
+                            {searchCategories.map(({ id, label, icon: Icon }) => (
+                                <button key={id} type="button" aria-pressed={searchCategory === id} onClick={() => setSearchCategory(id)} className={`inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-bold transition-colors ${searchCategory === id ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-600/20' : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-white/10'}`}>
+                                    <Icon className="w-4 h-4" />{label}
+                                </button>
+                            ))}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 -mt-4 mb-2" aria-label="Search providers">
+                            <span className="flex items-center gap-1.5 text-xs font-bold text-slate-400 dark:text-slate-500 mr-1"><SlidersHorizontal className="w-3.5 h-3.5" /> Sources</span>
+                            {searchProviders.map(({ id, label }) => {
+                                const enabled = enabledSearchProviders.includes(id);
+                                const status = searchProviderStatus.find(item => item.provider === id);
+                                const providerText = status?.status === 'error' ? `${label} · unavailable` : status?.status === 'success' ? `${label} · ${status.count}` : status?.status === 'empty' && isSearching ? `${label} · …` : label;
+                                return <button key={id} type="button" aria-pressed={enabled} title={status?.status === 'error' ? `${label} is unavailable. Other sources can still return results.` : undefined} onClick={() => toggleSearchProvider(id)} className={`px-3 py-1.5 rounded-full border text-xs font-bold transition-all ${enabled ? status?.status === 'error' ? 'bg-amber-50 dark:bg-amber-500/10 border-amber-200 dark:border-amber-400/30 text-amber-700 dark:text-amber-300' : 'bg-indigo-50 dark:bg-indigo-500/15 border-indigo-200 dark:border-indigo-400/30 text-indigo-700 dark:text-indigo-300' : 'bg-transparent border-slate-200 dark:border-white/10 text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'}`}>{providerText}</button>;
+                            })}
+                            {enabledSearchProviders.length === 0 && <span className="text-xs text-amber-600 dark:text-amber-400">Select at least one source</span>}
+                        </div>
+
                         {searchResults.tracks.length > 0 && (
                             <div>
                                 <h3 className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-4">Tracks</h3>
@@ -356,27 +477,84 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
                                                     </div>
                                                     <div className="flex flex-col min-w-0">
                                                         <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200'}`}>{track.title}</span>
-                                                        <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openArtist(track.artist || 'Unknown'); }}>{track.artist || 'Unknown'}</span>
+                                                        <div className="flex items-center gap-1.5 min-w-0">
+                                                            <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openTrackArtist(track); }}>{track.artist || 'Unknown'}</span>
+                                                            {track.uploaderVerified && <BadgeCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Verified channel" />}
+                                                            <span className="shrink-0 text-[9px] leading-none font-extrabold uppercase tracking-wide text-slate-400 dark:text-slate-500">{providerLabel(track.id)}</span>
+                                                        </div>
+                                                        {(track.viewCount || track.uploadDate || track.isLive) && <span className="mt-1 text-[11px] text-slate-400 dark:text-slate-500 truncate">{track.isLive ? 'LIVE' : [track.viewCount ? `${formatCount(track.viewCount)} views` : '', track.uploadDate || ''].filter(Boolean).join(' · ')}</span>}
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-2 sm:gap-6 text-slate-400 dark:text-slate-500 flex-shrink-0">
                                                     <button onClick={(e) => toggleLike(track.id, e)} className={`p-2 rounded-full transition-all ${isTrackLiked ? 'text-rose-500 opacity-100' : 'opacity-0 group-hover:opacity-100 hover:text-rose-500'}`}>
                                                         <Heart className="w-5 h-5" fill={isTrackLiked ? "currentColor" : "none"} />
                                                     </button>
+                                                    {track.id.startsWith('y:') && <a href={`https://www.youtube.com/watch?v=${encodeURIComponent(track.id.slice(2))}`} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()} title="Open on YouTube" className="p-2 rounded-full opacity-0 group-hover:opacity-100 hover:text-indigo-500 transition-all"><ExternalLink className="w-4 h-4" /></a>}
+                                                    <button onClick={(e) => { e.stopPropagation(); addToQueue([track]); showToast('Added to queue'); }} title="Add to queue" className="p-2 rounded-full opacity-0 group-hover:opacity-100 hover:text-indigo-500 transition-all"><ListPlus className="w-4 h-4" /></button>
                                                     <span className="text-[12px] sm:text-sm font-bold tabular-nums pr-2 bg-slate-50 dark:bg-white/5 group-hover:bg-white dark:group-hover:bg-white/10 px-2 sm:px-3 py-1 rounded-full">{formatDuration(track.duration)}</span>
                                                 </div>
                                             </motion.div>
                                         );
                                     })}
                                 </div>
+                                {searchHasMoreTracks && (
+                                    <div className="flex justify-center pt-5">
+                                        <button type="button" disabled={isSearching} onClick={() => handleSearch(searchQuery, searchTrackLimit + 8)} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-100 dark:bg-white/[0.06] hover:bg-indigo-50 dark:hover:bg-indigo-500/10 text-sm font-bold text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors">
+                                            {isSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+                                            Show more tracks
+                                        </button>
+                                    </div>
+                                )}
                             </div>
                         )}
 
-                        {searchResults.tracks.length === 0 && !isSearching && (
+                        {searchResults.albums.length > 0 && (
+                            <section>
+                                <h3 className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-4">Mixes & playlists</h3>
+                                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 sm:gap-4">
+                                    {searchResults.albums.map((playlist: any) => (
+                                        <button key={playlist.id} type="button" onClick={() => openPlaylist(playlist)} className="group min-w-0 rounded-2xl p-3 text-left bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-100 dark:border-white/[0.05] transition-all">
+                                            <div className="relative aspect-square rounded-xl overflow-hidden mb-3 bg-slate-200 dark:bg-slate-800">
+                                                {playlist.cover && <img src={playlist.cover} alt="" loading="lazy" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />}
+                                                <span className="absolute bottom-2 right-2 rounded-lg bg-black/65 text-white p-2"><ListMusic className="w-4 h-4" /></span>
+                                            </div>
+                                            <span className="block truncate font-bold text-sm text-slate-800 dark:text-white">{playlist.title}</span>
+                                            <span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{playlist.creator || 'YouTube'}{playlist.trackCount ? ` · ${playlist.trackCount} videos` : ''}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
+                        {searchResults.artists.length > 0 && (
+                            <section>
+                                <h3 className="text-lg font-bold text-slate-700 dark:text-slate-300 mb-4">Channels</h3>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                                    {searchResults.artists.map((channel: any) => (
+                                        <button key={channel.id} type="button" onClick={() => openArtist(channel)} className="flex items-center gap-3 rounded-2xl p-3 text-left bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-100 dark:border-white/[0.05] transition-colors min-w-0">
+                                            <div className="w-12 h-12 shrink-0 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">{channel.avatar && <img src={channel.avatar} alt="" loading="lazy" className="w-full h-full object-cover" />}</div>
+                                            <div className="min-w-0 flex-1"><span className="flex items-center gap-1 truncate font-bold text-sm text-slate-800 dark:text-white">{channel.name}{channel.verified && <BadgeCheck className="w-4 h-4 text-indigo-500 shrink-0" />}</span><span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{channel.monthlyListeners || 'YouTube channel'}{channel.trackCount ? ` · ${formatCount(channel.trackCount)} videos` : ''}</span></div>
+                                            <ExternalLink className="w-4 h-4 shrink-0 text-slate-400" />
+                                        </button>
+                                    ))}
+                                </div>
+                            </section>
+                        )}
+
+                        {youtubeCatalog?.suggestion && searchResults.tracks.length === 0 && searchResults.albums.length === 0 && searchResults.artists.length === 0 && (
+                            <p className="text-center text-sm text-slate-500">Try YouTube suggestion: <button className="font-bold text-indigo-500 hover:underline" onClick={() => handleSearch(youtubeCatalog.suggestion!)}>{youtubeCatalog.suggestion}</button></p>
+                        )}
+
+                        {youtubeCatalog?.nextPage && (
+                            <div className="flex justify-center pt-1"><button type="button" disabled={loadingMoreYoutube} onClick={loadMoreYouTube} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-slate-100 dark:bg-white/[0.06] hover:bg-indigo-50 dark:hover:bg-indigo-500/10 text-sm font-bold text-slate-700 dark:text-slate-200 disabled:opacity-50 transition-colors">{loadingMoreYoutube ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}More YouTube results</button></div>
+                        )}
+
+                        {searchResults.tracks.length === 0 && searchResults.albums.length === 0 && searchResults.artists.length === 0 && !isSearching && !youtubeCatalog?.suggestion && (
                             <div className="text-center py-20">
                                 <Search className="w-16 h-16 text-slate-200 dark:text-slate-700 mx-auto mb-4" />
-                                <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-2">{t('main-search-no-results')}</h3>
-                                <p className="text-slate-500 dark:text-slate-400">{t('main-search-no-results-desc')}</p>
+                                <h3 className="text-xl font-bold text-slate-800 dark:text-slate-200 mb-2">{allSearchProvidersFailed ? 'Music sources are temporarily unavailable' : t('main-search-no-results')}</h3>
+                                <p className="text-slate-500 dark:text-slate-400">{allSearchProvidersFailed ? 'Try again in a moment, or turn on another source.' : t('main-search-no-results-desc')}</p>
+                                {allSearchProvidersFailed && <button type="button" onClick={() => handleSearch(searchQuery, searchTrackLimit)} className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-indigo-600 text-white text-sm font-bold hover:bg-indigo-500 transition-colors"><RefreshCw className="w-4 h-4" />Retry search</button>}
                             </div>
                         )}
                     </div>
@@ -488,7 +666,7 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
                                                     </div>
                                                     <div className="flex flex-col min-w-0">
                                                         <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{track.title}</span>
-                                                        <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openArtist(track.artist || 'Unknown'); }}>{track.artist || 'Unknown'}</span>
+                                                        <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openTrackArtist(track); }}>{track.artist || 'Unknown'}</span>
                                                     </div>
                                                 </div>
                                                 <div className="flex items-center gap-2 sm:gap-6 text-slate-400 dark:text-slate-500 flex-shrink-0">
@@ -617,6 +795,22 @@ export default function MainView({ onMenuClick, onOpenHistory, resetKey }: MainV
             />
         </div>
     );
+}
+
+function mergeUniqueTracks(first: Track[], second: Track[]): Track[] {
+    const merged = new Map<string, Track>();
+    [...first, ...second].forEach(track => merged.set(track.id, track));
+    return [...merged.values()];
+}
+
+function mergeUniqueById<T extends { id: string }>(first: T[], second: T[]): T[] {
+    const merged = new Map<string, T>();
+    [...first, ...second].forEach(item => merged.set(item.id, item));
+    return [...merged.values()];
+}
+
+function formatCount(count: number): string {
+    return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(count);
 }
 
 function formatDuration(seconds: number): string {

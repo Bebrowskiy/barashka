@@ -1,4 +1,4 @@
-import { Play, Pause, Heart, MoreHorizontal, ArrowLeft, Clock, Menu, X, Trash2, Pencil, Search, Plus } from 'lucide-react';
+import { Play, Pause, Heart, MoreHorizontal, ArrowLeft, Clock, Menu, X, Trash2, Pencil, Search, Plus, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { usePlayer } from '../context/PlayerContext';
@@ -9,8 +9,8 @@ import type { Track } from '../types';
 export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void }) {
     const { t } = useI18n();
     const {
-        selectedPlaylist, setActiveView, _playTrack, currentTrack, isPlaying,
-        likedTracks, toggleLike, showToast, openArtist, playTrackWithQueue,
+        selectedPlaylist, setActiveView, _playTrack, currentTrack, isPlaying, loadMorePlaylist, openPlaylist,
+        likedTracks, toggleLike, showToast, openArtist, openArtistForTrack, playTrackWithQueue, addToQueue,
         removeTrackFromPlaylist, deletePlaylist, updatePlaylist,
     } = usePlayer();
     const [isPlaylistLiked, setIsPlaylistLiked] = useState(false);
@@ -18,6 +18,8 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
     const [showEditModal, setShowEditModal] = useState(false);
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
     const [showAddTracks, setShowAddTracks] = useState(false);
+    const [loadingMoreVideos, setLoadingMoreVideos] = useState(false);
+    const [preparingPlayback, setPreparingPlayback] = useState(false);
     const moreMenuRef = useRef<HTMLDivElement>(null);
 
     // Close more menu on outside click
@@ -34,6 +36,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
     if (!selectedPlaylist) return null;
 
     const tracks = selectedPlaylist.tracks || [];
+    const isRemotePlaylist = selectedPlaylist.id.startsWith('y:');
 
     const handleDelete = async () => {
         setShowDeleteConfirm(false);
@@ -41,13 +44,39 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
         showToast(t('playlist-deleted'));
     };
 
+    const handlePlayPlaylist = async () => {
+        if (!tracks.length || preparingPlayback) return;
+        // Start immediately with the first page, then append the remaining
+        // playlist pages to the playback queue as Piped returns them.
+        playTrackWithQueue(tracks[0], tracks, 0);
+        if (!isRemotePlaylist || !selectedPlaylist.nextPage) return;
+        setPreparingPlayback(true);
+        let token = selectedPlaylist.nextPage;
+        const queuedIds = new Set(tracks.map(track => track.id));
+        let pagesLoaded = 0;
+        try {
+            while (token && pagesLoaded < 50) {
+                const page = await loadMorePlaylist(token);
+                const additional = page.tracks.filter(track => !queuedIds.has(track.id));
+                additional.forEach(track => queuedIds.add(track.id));
+                if (additional.length) addToQueue(additional, { silent: true });
+                token = page.nextPage;
+                pagesLoaded++;
+                if (!page.tracks.length) break;
+            }
+            if (queuedIds.size > tracks.length) showToast(token ? `Playing queue extended with ${queuedIds.size - tracks.length} more videos. Load more to continue this very large playlist.` : `Playlist queued: ${queuedIds.size} videos.`);
+        } finally {
+            setPreparingPlayback(false);
+        }
+    };
+
     return (
-        <div className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
             {/* Header Info Banner */}
-            <div className="relative p-6 sm:p-10 flex flex-col md:flex-row items-end justify-start gap-8 bg-gradient-to-b from-indigo-50/80 dark:from-indigo-900/20 to-white dark:to-transparent border-b border-transparent dark:border-white/[0.02]">
+            <div className="relative p-4 sm:p-10 flex flex-col lg:flex-row items-end justify-start gap-5 sm:gap-8 bg-gradient-to-b from-indigo-50/80 dark:from-indigo-900/20 to-white dark:to-transparent border-b border-transparent dark:border-white/[0.02]">
 
                 <div className="absolute top-4 sm:top-6 left-4 sm:left-6 z-30 flex items-center gap-2">
-                    <button onClick={onMenuClick} className="md:hidden p-3 bg-white/50 dark:bg-black/50 backdrop-blur-md hover:bg-white dark:hover:bg-black/80 rounded-full shadow-sm dark:shadow-none transition-all text-slate-800 dark:text-white border border-transparent dark:border-white/10">
+                    <button onClick={onMenuClick} className="lg:hidden p-3 bg-white/50 dark:bg-black/50 backdrop-blur-md hover:bg-white dark:hover:bg-black/80 rounded-full shadow-sm dark:shadow-none transition-all text-slate-800 dark:text-white border border-transparent dark:border-white/10">
                         <Menu className="w-5 h-5" />
                     </button>
                     <button
@@ -58,7 +87,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                     </button>
                 </div>
 
-                <div className="relative w-48 h-48 sm:w-56 sm:h-56 rounded-[2rem] shadow-2xl flex-shrink-0 mt-8 sm:mt-12 overflow-hidden border-4 border-white dark:border-[#1A1A1A]">
+                <div className="relative w-40 h-40 sm:w-56 sm:h-56 rounded-2xl sm:rounded-[2rem] shadow-2xl flex-shrink-0 mt-10 sm:mt-12 overflow-hidden border-4 border-white dark:border-[#1A1A1A]">
                     {selectedPlaylist.cover ? (
                         <img src={selectedPlaylist.cover} className="w-full h-full object-cover" alt="Playlist Cover" />
                     ) : (
@@ -68,31 +97,31 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
 
                 <div className="flex flex-col gap-2 relative z-10 w-full pb-2">
                     <span className="text-[12px] font-bold tracking-widest text-indigo-500 dark:text-indigo-400 uppercase">{t('playlist-type')}</span>
-                    <h1 className="text-4xl sm:text-6xl md:text-7xl font-display font-black text-slate-900 dark:text-white tracking-tight leading-none drop-shadow-sm line-clamp-2">
+                    <h1 className="text-3xl sm:text-6xl lg:text-7xl font-display font-black text-slate-900 dark:text-white tracking-tight leading-[1.05] drop-shadow-sm line-clamp-2 break-words">
                         {selectedPlaylist.title}
                     </h1>
                     {selectedPlaylist.description && (
                         <p className="text-slate-600 dark:text-slate-400 font-medium text-sm sm:text-base mt-2 max-w-2xl">{selectedPlaylist.description}</p>
                     )}
                     <div className="flex items-center gap-2 mt-2">
-                        <span className="font-bold text-slate-800 dark:text-slate-200">{selectedPlaylist.creator}</span>
-                        <span className="text-slate-400 dark:text-slate-600">•</span>
-                        <span className="text-slate-500 dark:text-slate-500 font-medium tracking-tight">{tracks.length} {t('playlist-songs')}</span>
+                        {selectedPlaylist.creator && <><span className="font-bold text-slate-800 dark:text-slate-200">{selectedPlaylist.creator}</span><span className="text-slate-400 dark:text-slate-600">•</span></>}
+                        <span className="text-slate-500 dark:text-slate-500 font-medium tracking-tight">{selectedPlaylist.trackCount || tracks.length} {t('playlist-songs')}</span>
                     </div>
                 </div>
             </div>
 
             {/* Action Buttons */}
-            <div className="px-6 sm:px-10 py-6 flex items-center gap-4">
+            <div className="px-4 sm:px-10 py-5 sm:py-6 flex items-center gap-3 sm:gap-4">
                 <motion.button
-                    onClick={() => { if (tracks.length > 0) playTrackWithQueue(tracks[0], tracks, 0); }}
+                    onClick={handlePlayPlaylist}
+                    disabled={tracks.length === 0 || selectedPlaylist.isLoading || preparingPlayback}
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     className="w-16 h-16 flex items-center justify-center bg-indigo-600 dark:bg-indigo-500 text-white rounded-full shadow-xl shadow-indigo-600/30 dark:shadow-indigo-500/20 hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors flex-shrink-0"
                 >
-                    <Play className="w-7 h-7 fill-current pl-1" />
+                    {preparingPlayback ? <Loader2 className="w-6 h-6 animate-spin" /> : <Play className="w-7 h-7 fill-current pl-1" />}
                 </motion.button>
-                <button
+                {!isRemotePlaylist && <button
                     onClick={() => {
                         setIsPlaylistLiked(!isPlaylistLiked);
                         showToast(isPlaylistLiked ? t('playlist-removed') : t('playlist-added'));
@@ -100,15 +129,16 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                     className={`flex items-center justify-center transition-colors w-12 h-12 rounded-full hover:bg-slate-100 dark:hover:bg-white/5 ${isPlaylistLiked ? 'text-rose-500' : 'text-slate-400 hover:text-slate-800 dark:hover:text-white'}`}
                 >
                     <Heart className="w-8 h-8" fill={isPlaylistLiked ? "currentColor" : "none"} />
-                </button>
-                <button
+                </button>}
+                {!isRemotePlaylist && <button
                     onClick={() => setShowAddTracks(true)}
                     className="flex items-center justify-center transition-colors w-12 h-12 rounded-full hover:bg-slate-100 dark:hover:bg-white/5 text-slate-400 hover:text-slate-800 dark:hover:text-white"
                     title={t('playlist-add-tracks')}
                 >
                     <Plus className="w-8 h-8" />
-                </button>
-                <div className="relative" ref={moreMenuRef}>
+                </button>}
+                {isRemotePlaylist && <a href={`https://www.youtube.com/playlist?list=${encodeURIComponent(selectedPlaylist.id.slice(2))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-white text-sm font-bold hover:bg-slate-200 dark:hover:bg-white/15 transition-colors"><ExternalLink className="w-4 h-4" />Open on YouTube</a>}
+                {!isRemotePlaylist && <div className="relative" ref={moreMenuRef}>
                     <button
                         onClick={() => setShowMoreMenu(!showMoreMenu)}
                         className="w-12 h-12 flex items-center justify-center text-slate-400 hover:text-slate-800 dark:hover:text-white rounded-full transition-colors hover:bg-slate-100 dark:hover:bg-white/5"
@@ -138,7 +168,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                             </button>
                         </motion.div>
                     )}
-                </div>
+                </div>}
             </div>
 
             <div className="px-6 sm:px-10 pb-8">
@@ -148,6 +178,9 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                     <div className="w-10 text-center"><Clock className="w-4 h-4 mx-auto" strokeWidth={2.5} /></div>
                 </div>
                 <div className="flex flex-col gap-1.5">
+                    {selectedPlaylist.isLoading && <div className="flex items-center justify-center gap-3 py-16 text-slate-400 dark:text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /><span className="font-semibold">Loading playlist from YouTube…</span></div>}
+                    {!selectedPlaylist.isLoading && tracks.length === 0 && selectedPlaylist.loadError && <div className="py-14 text-center text-slate-500 dark:text-slate-400"><p className="font-bold">{selectedPlaylist.loadError}</p><button type="button" onClick={() => openPlaylist(selectedPlaylist)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-500"><RefreshCw className="w-4 h-4" />Retry</button></div>}
+                    {!selectedPlaylist.isLoading && tracks.length === 0 && !selectedPlaylist.loadError && <div className="py-14 text-center text-slate-400 dark:text-slate-500"><p className="font-bold">This playlist has no playable videos.</p></div>}
                     {tracks.map((track, idx) => {
                         const isTrackPlaying = currentTrack?.id === track.id && isPlaying;
                         const isTrackLiked = likedTracks.has(track.id);
@@ -181,7 +214,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                             <div className="flex flex-col min-w-0 flex-1 pr-4">
                                 <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{track.title}</span>
                                 <span
-                                    onClick={(e) => { e.stopPropagation(); openArtist(track.artist || t('playlist-unknown-artist')); }}
+                                    onClick={(e) => { e.stopPropagation(); openArtistForTrack(track); }}
                                     className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate cursor-pointer hover:underline hover:text-indigo-600 dark:hover:text-indigo-400"
                                 >
                                     {track.artist || t('playlist-unknown-artist')}
@@ -206,7 +239,8 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                             </div>
                         </motion.div>
                     )})}
-                    {tracks.length === 0 && (
+                    {isRemotePlaylist && selectedPlaylist.nextPage && <div className="flex justify-center py-5"><button type="button" disabled={loadingMoreVideos} onClick={async () => { setLoadingMoreVideos(true); try { await loadMorePlaylist(); } finally { setLoadingMoreVideos(false); } }} className="inline-flex items-center gap-2 rounded-full bg-slate-100 dark:bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 disabled:opacity-50"><Loader2 className={`w-4 h-4 ${loadingMoreVideos ? 'animate-spin' : 'hidden'}`} />Load more videos</button></div>}
+                    {!isRemotePlaylist && tracks.length === 0 && (
                         <div className="text-center py-20">
                             <p className="text-slate-500 dark:text-slate-400 mb-4">{t('playlist-no-tracks')}</p>
                             <button

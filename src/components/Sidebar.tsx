@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Home, Heart, Plus, Library, Settings, Info, FolderOpen } from 'lucide-react';
+import { Home, Heart, Plus, Library, Settings, Info, FolderOpen, X } from 'lucide-react';
 import { usePlayer } from '../context/PlayerContext';
 import { useI18n } from '../lib/i18n';
 import { profileSettings } from '../lib/storage';
@@ -53,16 +53,19 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
     ];
 
     return (
-        <aside className="w-[280px] h-full flex flex-col bg-white dark:bg-white/[0.02] rounded-[2.5rem] py-8 shadow-sm border border-slate-100 dark:border-white/[0.05] flex-shrink-0 transition-all">
+        <aside className="w-[min(280px,calc(100vw-1rem))] h-full flex flex-col bg-white dark:bg-[#111113] rounded-2xl lg:rounded-[2.5rem] py-5 sm:py-8 shadow-sm border border-slate-100 dark:border-white/[0.05] flex-shrink-0 transition-all">
 
-            <div className="flex items-center gap-4 px-8 mb-10">
+            <div className="flex items-center gap-3 sm:gap-4 px-5 sm:px-8 mb-7 sm:mb-10">
                 <BarashkaLogo />
                 <span className="font-display font-extrabold text-[1.4rem] tracking-tight text-slate-900 dark:text-white">
                     Barashka
                 </span>
+                <button onClick={onClose} aria-label="Close menu" className="lg:hidden ml-auto p-2 rounded-full text-slate-400 hover:text-slate-800 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">
+                    <X className="w-5 h-5" />
+                </button>
             </div>
 
-            <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-8 mb-4">Menu</p>
+            <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest px-5 sm:px-8 mb-4">Menu</p>
             <nav className="flex flex-col gap-1.5 mb-10 px-4">
                 {navItems.map((item) => {
                     const isActive = activeNav === item.label;
@@ -92,7 +95,7 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
                 )})}
             </nav>
 
-            <div className="flex items-center justify-between px-8 mb-4">
+            <div className="flex items-center justify-between px-5 sm:px-8 mb-4">
                 <p className="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">{t('sidebar-library-heading')}</p>
                 <motion.button
                     whileHover={{ scale: 1.1, rotate: 90 }}
@@ -123,7 +126,7 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
 
             </div>
 
-            <div className="mt-auto px-8 pb-2 pt-4 space-y-2">
+            <div className="mt-auto px-5 sm:px-8 pb-2 pt-4 space-y-2">
                 <a href="#" onClick={(e) => { e.preventDefault(); onOpenProfile?.(); onClose?.(); }} className="flex items-center gap-3 text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors font-bold text-[13px]">
                     {profile.avatar ? (
                         <img src={profile.avatar} alt="Avatar" className="w-6 h-6 rounded-full object-cover" crossOrigin="anonymous" />
@@ -132,7 +135,7 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
                             {(profile.nickname || 'B').charAt(0).toUpperCase()}
                         </div>
                     )}
-                    {profile.nickname || 'Profile'}
+                    <span className="min-w-0 truncate">{profile.nickname || 'Profile'}</span>
                 </a>
                 <a href="#" onClick={(e) => { e.preventDefault(); setIsAboutOpen(true); onClose?.(); }} className="flex items-center gap-3 text-slate-400 dark:text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors font-bold text-[13px]">
                     <Info className="w-4 h-4" strokeWidth={2.5} />

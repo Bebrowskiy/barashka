@@ -111,7 +111,7 @@ export default function ProfileView({ onBack, onOpenSettings: _onOpenSettings, o
     const initials = (profile.nickname || 'B').charAt(0).toUpperCase();
 
     return (
-        <div className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
             <div className="sticky top-0 z-30 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl px-4 sm:px-8 py-4 sm:py-6 flex items-center gap-4 border-b border-transparent dark:border-white/[0.02]">
                 <button onClick={onBack} className="p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors">
                     <ArrowLeft className="w-5 h-5" />

@@ -10,6 +10,7 @@ export const MUSIC_PROVIDERS = {
     YOUTUBE: 'youtube',
     JAMENDO: 'jamendo',
     INTERNET_ARCHIVE: 'internet_archive',
+    AUDIUS: 'audius',
 } as const;
 
 export type MusicProvider = typeof MUSIC_PROVIDERS[keyof typeof MUSIC_PROVIDERS];
@@ -33,6 +34,18 @@ export interface Track {
     artist?: string;
     album?: Album;
     cover?: string;
+    artwork?: Record<string, string | undefined>;
+    genre?: string;
+    playCount?: number;
+    repostCount?: number;
+    source?: string;
+    userHandle?: string;
+    dominantColor?: string;
+    createdAt?: string;
+    viewCount?: number;
+    uploadDate?: string;
+    uploaderVerified?: boolean;
+    isLive?: boolean;
     audioUrl?: string;
     remoteUrl?: string;
     isLocal?: boolean;
@@ -50,11 +63,14 @@ export interface Track {
 export interface Album {
     id: string;
     title: string;
-    artist?: Artist;
+    artist?: Artist | string;
+    artistId?: string;
     cover?: string | number;
     videoCover?: string;
     releaseDate?: string;
     trackCount?: number;
+    description?: string;
+    tracks?: Track[];
     duration?: number;
     explicit?: boolean;
     type?: string;
@@ -69,6 +85,12 @@ export interface Artist {
     monthlyListeners?: string;
     verified?: boolean;
     bio?: string;
+    handle?: string;
+    coverPhoto?: string;
+    followerCount?: number;
+    trackCount?: number;
+    location?: string;
+    isVerified?: boolean;
 }
 
 export interface Playlist {
@@ -82,6 +104,9 @@ export interface Playlist {
     isPublic?: boolean;
     createdAt?: string;
     duration?: number;
+    isLoading?: boolean;
+    nextPage?: string;
+    loadError?: string;
 }
 
 export interface Mix {
@@ -106,8 +131,8 @@ export interface LocalTrack {
     fileSize: number;
 }
 
-export interface SearchResult {
-    items: Track[];
+export interface SearchResult<T = Track> {
+    items: T[];
     limit: number;
     offset: number;
     totalNumberOfItems: number;

@@ -1,9 +1,10 @@
-import { Play, Pause, MoreHorizontal, ArrowLeft, BadgeCheck, Menu, Users } from 'lucide-react';
+import { Play, Pause, MoreHorizontal, ArrowLeft, BadgeCheck, Menu, Users, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useState, useEffect } from 'react';
 import { usePlayer } from '../context/PlayerContext';
 import { useI18n } from '../lib/i18n';
 import { musicAPI } from '../lib/music-api';
+import { youtubeAPI } from '../lib/youtube-api';
 import { deezerAPI } from '../lib/deezer-api';
 import type { Track } from '../types';
 
@@ -15,10 +16,18 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(false);
     const [deezerData, setDeezerData] = useState<{ picture: string; pictureXl: string; fans: number } | null>(null);
+    const [youtubeChannel, setYoutubeChannel] = useState<{ name: string; avatar?: string; coverPhoto?: string; bio?: string; followerCount?: number; trackCount?: number; verified?: boolean } | null>(null);
+    const [youtubeNextPage, setYoutubeNextPage] = useState<string | undefined>();
+    const [loadingMore, setLoadingMore] = useState(false);
+    const [retryCount, setRetryCount] = useState(0);
+    const isYouTubeChannel = Boolean(selectedArtist?.id.startsWith('y:'));
 
     // Fetch Deezer data for picture and fans
     useEffect(() => {
-        if (!selectedArtist?.name) return;
+        if (!selectedArtist?.name || selectedArtist.id.startsWith('y:')) {
+            setDeezerData(null);
+            return;
+        }
         deezerAPI.enrichArtist(selectedArtist.name, selectedArtist.avatar).then(data => {
             setDeezerData(data);
         }).catch(() => {});
@@ -31,6 +40,8 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
         setError(false);
         setArtistTracks([]);
         setArtistAlbums([]);
+        setYoutubeChannel(null);
+        setYoutubeNextPage(undefined);
 
         const controller = new AbortController();
         const artistName = selectedArtist.name;
@@ -38,13 +49,22 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
         musicAPI.getArtist(selectedArtist.id)
             .then(result => {
                 if (controller.signal.aborted) return;
+                if (selectedArtist.id.startsWith('y:')) {
+                    setYoutubeChannel({ ...result.artist, trackCount: result.artist.trackCount || selectedArtist.trackCount });
+                    setYoutubeNextPage(result.nextPage);
+                }
                 setArtistTracks(result.tracks || []);
                 setArtistAlbums(result.albums || []);
                 setLoading(false);
             })
             .catch(async (err) => {
                 if (controller.signal.aborted) return;
-                console.error('getArtist failed, trying search fallback:', err);
+                console.error('getArtist failed:', err);
+                if (selectedArtist.id.startsWith('y:')) {
+                    setError(true);
+                    setLoading(false);
+                    return;
+                }
                 // Fallback: search tracks by artist name
                 if (artistName) {
                     try {
@@ -69,22 +89,45 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
             });
 
         return () => controller.abort();
-    }, [selectedArtist?.id]);
+    }, [selectedArtist?.id, retryCount]);
+
+    const loadMoreChannelVideos = async () => {
+        if (!selectedArtist || !youtubeNextPage || loadingMore) return;
+        setLoadingMore(true);
+        try {
+            const page = await youtubeAPI.getArtistNextPage(selectedArtist.id, youtubeNextPage);
+            setArtistTracks(current => {
+                const known = new Set(current.map(track => track.id));
+                return [...current, ...page.tracks.filter(track => !known.has(track.id))];
+            });
+            setYoutubeNextPage(page.nextPage);
+        } catch {
+            console.error('Failed to load the next YouTube channel page');
+        } finally {
+            setLoadingMore(false);
+        }
+    };
 
     if (!selectedArtist) return null;
 
+    const channelSubscribers = youtubeChannel?.followerCount || selectedArtist.followerCount || Number(selectedArtist.monthlyListeners);
+    const subscriberLabel = channelSubscribers > 0
+        ? `${formatCompact(channelSubscribers)} subscribers`
+        : selectedArtist.monthlyListeners || 'YouTube channel';
+    const channelVideoCount = youtubeChannel?.trackCount || selectedArtist.trackCount;
+
     return (
-        <div className="flex-1 bg-white dark:bg-white/[0.02] rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
             {/* Header Image Area */}
             <div className="relative h-[250px] sm:h-[350px] w-full bg-slate-900 group">
                 <div
                     className="absolute inset-0 bg-cover bg-center opacity-60 dark:opacity-40 transition-opacity duration-500"
-                    style={{ backgroundImage: `url(${deezerData?.pictureXl || selectedArtist.avatar})` }}
+                    style={{ backgroundImage: `url(${youtubeChannel?.coverPhoto || selectedArtist.coverPhoto || (isYouTubeChannel ? youtubeChannel?.avatar || selectedArtist.avatar : deezerData?.pictureXl || selectedArtist.avatar)})` }}
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-white dark:from-[#121212] via-white/80 dark:via-[#121212]/80 to-transparent" />
 
                 <div className="absolute top-4 sm:top-6 left-4 sm:left-6 z-30 flex items-center gap-2">
-                    <button onClick={onMenuClick} className="md:hidden p-3 bg-white/50 dark:bg-black/50 backdrop-blur-md hover:bg-white dark:hover:bg-black/80 rounded-full shadow-sm dark:shadow-none transition-all text-slate-800 dark:text-white border border-transparent dark:border-white/10">
+                    <button onClick={onMenuClick} className="lg:hidden p-3 bg-white/50 dark:bg-black/50 backdrop-blur-md hover:bg-white dark:hover:bg-black/80 rounded-full shadow-sm dark:shadow-none transition-all text-slate-800 dark:text-white border border-transparent dark:border-white/10">
                         <Menu className="w-5 h-5" />
                     </button>
                     <button
@@ -96,19 +139,24 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                 </div>
 
                 {/* Artist Title Area */}
-                <div className="absolute bottom-0 left-0 w-full p-6 sm:p-10 flex flex-col sm:flex-row items-end justify-between gap-6">
+                <div className="absolute bottom-0 left-0 w-full p-4 sm:p-10 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 sm:gap-6">
                     <div className="flex flex-col gap-2">
-                        {selectedArtist.verified && (
+                        {(youtubeChannel?.verified ?? selectedArtist.verified) && (
                             <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 bg-white/90 dark:bg-black/50 backdrop-blur-sm px-3 py-1 rounded-full w-fit border border-transparent dark:border-white/10">
                                 <BadgeCheck className="w-4 h-4 fill-current text-white dark:text-black bg-indigo-600 dark:bg-indigo-400 rounded-full" />
-                                <span className="text-xs font-bold uppercase tracking-wider">{t('artist-verified')}</span>
+                                <span className="text-xs font-bold uppercase tracking-wider">{isYouTubeChannel ? 'Verified YouTube channel' : t('artist-verified')}</span>
                             </div>
                         )}
                         <h1 className="text-5xl sm:text-7xl font-display font-black text-slate-900 dark:text-white tracking-tight leading-none drop-shadow-sm">
                             {selectedArtist.name}
                         </h1>
                         <div className="flex items-center gap-2 ml-1">
-                            {deezerData && deezerData.fans > 0 ? (
+                            {isYouTubeChannel ? (
+                                <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold">
+                                    <Users className="w-4 h-4" />
+                                    <span>{subscriberLabel}{channelVideoCount && channelVideoCount > 0 ? ` · ${formatCompact(channelVideoCount)} videos` : ''}</span>
+                                </div>
+                            ) : deezerData && deezerData.fans > 0 ? (
                                 <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold">
                                     <Users className="w-4 h-4" />
                                     <span>{deezerAPI.formatFans(deezerData.fans)} {t('artist-listeners')}</span>
@@ -134,6 +182,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                                 )}
                             </motion.button>
                         )}
+                        {isYouTubeChannel && <a href={`https://www.youtube.com/channel/${encodeURIComponent(selectedArtist.id.slice(2))}`} target="_blank" rel="noreferrer" title="Open channel on YouTube" className="w-12 h-12 flex items-center justify-center rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"><ExternalLink className="w-5 h-5" /></a>}
                         <button className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors hidden sm:flex border border-transparent dark:border-white/5">
                             <MoreHorizontal className="w-6 h-6" />
                         </button>
@@ -141,9 +190,9 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                 </div>
             </div>
 
-            <div className="px-6 sm:px-10 py-8 grid grid-cols-1 xl:grid-cols-3 gap-10">
+            <div className="px-4 sm:px-10 py-6 sm:py-8 grid grid-cols-1 xl:grid-cols-3 gap-7 sm:gap-10">
                 <div className="xl:col-span-2">
-                    <h2 className="text-2xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight mb-6 hidden sm:block">{t('artist-popular-tracks')}</h2>
+                    <h2 className="text-2xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight mb-6 hidden sm:block">{isYouTubeChannel ? 'Videos' : t('artist-popular-tracks')}</h2>
 
                     {loading ? (
                         <div className="flex flex-col gap-1.5">
@@ -161,7 +210,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                     ) : error ? (
                         <div className="text-center py-12">
                             <p className="text-slate-500 dark:text-slate-400 mb-4">{t('artist-load-error')}</p>
-                            <button onClick={() => setActiveView('home')} className="text-indigo-600 dark:text-indigo-400 font-bold hover:underline">Go back</button>
+                            <button onClick={() => setRetryCount(count => count + 1)} className="inline-flex items-center gap-2 text-indigo-600 dark:text-indigo-400 font-bold hover:underline"><RefreshCw className="w-4 h-4" />Retry</button>
                         </div>
                     ) : artistTracks.length > 0 ? (
                         <div className="flex flex-col gap-1.5">
@@ -208,15 +257,21 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                                     </motion.div>
                                 );
                             })}
+                            {isYouTubeChannel && youtubeNextPage && <div className="flex justify-center py-5"><button type="button" disabled={loadingMore} onClick={loadMoreChannelVideos} className="inline-flex items-center gap-2 rounded-full bg-slate-100 dark:bg-white/[0.06] px-5 py-2.5 text-sm font-bold text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-500/10 disabled:opacity-50">{loadingMore && <Loader2 className="w-4 h-4 animate-spin" />}Load more videos</button></div>}
                         </div>
                     ) : (
                         <div className="text-center py-12">
-                            <p className="text-slate-500 dark:text-slate-400">{t('artist-no-tracks')}</p>
+                            <p className="text-slate-500 dark:text-slate-400">{isYouTubeChannel ? 'This channel has no public videos.' : t('artist-no-tracks')}</p>
                         </div>
                     )}
                 </div>
 
-                <div className="xl:col-span-1">
+                {isYouTubeChannel ? (
+                    <aside className="xl:col-span-1 rounded-3xl bg-slate-50 dark:bg-white/[0.04] border border-slate-100 dark:border-white/[0.06] p-5 sm:p-6 h-fit">
+                        <h2 className="text-xl font-display font-extrabold text-slate-900 dark:text-white mb-3">About this channel</h2>
+                        <p className="text-sm text-slate-600 dark:text-slate-400 whitespace-pre-line break-words">{youtubeChannel?.bio || selectedArtist.bio || 'No channel description provided.'}</p>
+                    </aside>
+                ) : <div className="xl:col-span-1">
                     <h2 className="text-2xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight mb-6">{t('artist-discography')}</h2>
                     {loading ? (
                         <div className="flex flex-col gap-4">
@@ -261,7 +316,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                             <p className="text-slate-500 dark:text-slate-400">No albums available.</p>
                         </div>
                     )}
-                </div>
+                </div>}
             </div>
         </div>
     );
@@ -272,4 +327,8 @@ function formatDuration(seconds: number): string {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
+}
+
+function formatCompact(value: number): string {
+    return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(value);
 }

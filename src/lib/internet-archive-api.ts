@@ -128,7 +128,7 @@ class InternetArchiveAPI {
             items,
             limit,
             offset: options.offset || 0,
-            totalNumberOfItems: items.length,
+            totalNumberOfItems: items.length + (results.length >= limit ? 1 : 0),
         };
     }
 

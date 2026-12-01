@@ -162,9 +162,10 @@ export async function exportSyncData(): Promise<SyncData> {
             jamendo: jamendoSettings.get(),
             download: downloadSettings.get(),
             scrobblePercentage: scrobbleSettings.get().percentage,
-            lastFM: lastFMSettings.get(),
-            listenBrainz: listenBrainzSettings.get(),
-            maloja: malojaSettings.get(),
+            // Credentials must never be included in QR codes, links, or plain JSON exports.
+            lastFM: { ...lastFMSettings.get(), apiKey: '', apiSecret: '' },
+            listenBrainz: { ...listenBrainzSettings.get(), token: '' },
+            maloja: { ...malojaSettings.get(), apiKey: '' },
             libreFm: libreFmSettings.get(),
         },
         likedTracks: likedTracks.map(minifyTrack),
@@ -209,6 +210,10 @@ export async function importSyncData(data: SyncData, mode: 'merge' | 'replace' =
     // Settings
     if (data.settings) {
         if (mode === 'replace') {
+            // Keep credentials configured on this device. Sync files intentionally omit them.
+            const currentLastFM = lastFMSettings.get();
+            const currentListenBrainz = listenBrainzSettings.get();
+            const currentMaloja = malojaSettings.get();
             themeSettings.set(data.settings.theme);
             qualitySettings.set(data.settings.quality as any);
             musicProviderSettings.set(data.settings.musicProvider as any);
@@ -221,9 +226,9 @@ export async function importSyncData(data: SyncData, mode: 'merge' | 'replace' =
             jamendoSettings.set(data.settings.jamendo as any);
             downloadSettings.set(data.settings.download as any);
             scrobbleSettings.set({ percentage: data.settings.scrobblePercentage });
-            lastFMSettings.set(data.settings.lastFM as any);
-            listenBrainzSettings.set(data.settings.listenBrainz as any);
-            malojaSettings.set(data.settings.maloja as any);
+            lastFMSettings.set({ ...currentLastFM, ...data.settings.lastFM, apiKey: currentLastFM.apiKey, apiSecret: currentLastFM.apiSecret });
+            listenBrainzSettings.set({ ...data.settings.listenBrainz, token: currentListenBrainz.token });
+            malojaSettings.set({ ...data.settings.maloja, apiKey: currentMaloja.apiKey });
             libreFmSettings.set(data.settings.libreFm as any);
             breakdown.settings = true;
             imported++;

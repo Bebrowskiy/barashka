@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, Suspense, lazy } from 'react';
+import { useState, useCallback, useEffect, Suspense, lazy } from 'react';
 import Sidebar from './components/Sidebar';
 import Player from './components/Player';
 import MainView from './components/MainView';
@@ -39,7 +39,6 @@ export default function App() {
   const [isProfileEditOpen, setIsProfileEditOpen] = useState(false);
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [profileRefreshKey, setProfileRefreshKey] = useState(0);
-  const homeKeyRef = useRef(0);
   const {
     activeView, toastMessage,
     isAudioPanelOpen, setIsAudioPanelOpen,
@@ -57,6 +56,12 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    const openYouTubeStage = () => setIsFullscreen(true);
+    window.addEventListener('barashka:youtube-stage-open', openYouTubeStage);
+    return () => window.removeEventListener('barashka:youtube-stage-open', openYouTubeStage);
+  }, [setIsFullscreen]);
+
   const handleTogglePlay = useCallback(() => togglePlay(), [togglePlay]);
   const handlePlayNext = useCallback(() => audioEngine.playNext(), []);
   const handlePlayPrev = useCallback(() => audioEngine.playPrev(), []);
@@ -64,9 +69,8 @@ export default function App() {
   const handleToggleRepeat = useCallback(() => audioEngine.toggleRepeat(), []);
   const handleSetVolume = useCallback((v: number) => audioEngine.setVolume(v), []);
   const handleSeekRelative = useCallback((s: number) => {
-    const el = audioEngine.getAudioElement();
-    const time = el.currentTime + s;
-    audioEngine.seekTo(Math.max(0, Math.min(time, el.duration || 0)));
+    if (s >= 0) audioEngine.seekForward(s);
+    else audioEngine.seekBackward(Math.abs(s));
   }, []);
   const handleToggleMute = useCallback(() => audioEngine.toggleMute(), []);
   const handleToggleFullscreen = useCallback(() => setIsFullscreen(!isFullscreen), [isFullscreen, setIsFullscreen]);
@@ -92,29 +96,29 @@ export default function App() {
   });
 
   return (
-    <div className="flex h-[100dvh] w-full bg-[#F2F4F8] dark:bg-[#000000] text-slate-800 dark:text-slate-200 p-2 sm:p-4 gap-2 sm:gap-4 overflow-hidden font-sans selection:bg-indigo-200 dark:selection:bg-indigo-500/30">
+    <div className="flex h-[100dvh] w-full bg-[#F2F4F8] dark:bg-[#000000] text-slate-800 dark:text-slate-200 p-1.5 sm:p-3 xl:p-4 gap-1.5 sm:gap-3 xl:gap-4 overflow-hidden font-sans selection:bg-indigo-200 dark:selection:bg-indigo-500/30">
 
       {/* Mobile Overlay */}
       {isMobileMenuOpen && (
         <div
-          className="md:hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 transition-opacity"
+          className="lg:hidden fixed inset-0 bg-slate-950/55 backdrop-blur-sm z-[60] transition-opacity"
           onClick={() => setIsMobileMenuOpen(false)}
         />
       )}
 
       {/* Sidebar Responsive Container */}
-      <div className={`fixed inset-y-2 left-2 md:static md:inset-auto z-50 transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-[120%]'} md:translate-x-0 transition-transform duration-300 ease-in-out md:flex h-[calc(100dvh-1rem)] md:h-full`}>
+      <div className={`fixed inset-y-2 left-2 z-[70] transform ${isMobileMenuOpen ? 'translate-x-0' : '-translate-x-[120%]'} lg:translate-x-0 transition-transform duration-300 ease-in-out lg:static lg:inset-auto lg:flex h-[calc(100dvh-1rem)] lg:h-full`}>
         <Sidebar onClose={() => setIsMobileMenuOpen(false)} onOpenProfile={() => setShowProfile(true)} />
       </div>
 
-      <div className="flex-1 flex flex-col min-w-0 relative h-full">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative h-full">
         <Suspense fallback={<ViewLoader />}>
           {showHistory ? (
             <HistoryView onBack={() => setShowHistory(false)} />
           ) : showProfile ? (
             <ProfileView onBack={() => setShowProfile(false)} onEditProfile={() => setIsProfileEditOpen(true)} refreshKey={profileRefreshKey} />
           ) : activeView === 'home' ? (
-            <MainView resetKey={homeKeyRef.current++} onMenuClick={() => setIsMobileMenuOpen(true)} onOpenHistory={() => setShowHistory(true)} />
+            <MainView onMenuClick={() => setIsMobileMenuOpen(true)} onOpenHistory={() => setShowHistory(true)} />
           ) : activeView === 'library' ? (
             <LibraryView onMenuClick={() => setIsMobileMenuOpen(true)} />
           ) : activeView === 'playlist' ? (
