@@ -326,11 +326,29 @@ function validateSyncData(value: any): SyncData | null {
     data.likedTracks = Array.isArray(value.likedTracks) ? value.likedTracks.filter(isTrack) : [];
     data.likedAlbums = Array.isArray(value.likedAlbums) ? value.likedAlbums.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string') : [];
     data.likedArtists = Array.isArray(value.likedArtists) ? value.likedArtists.filter((item: any) => item && typeof item.id === 'string' && typeof item.name === 'string') : [];
-    data.playlists = Array.isArray(value.playlists) ? value.playlists.filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string').map((item: any) => ({ ...item, tracks: Array.isArray(item.tracks) ? item.tracks.filter(isTrack) : [], trackCount: Array.isArray(item.tracks) ? item.tracks.length : 0 })) : [];
+    data.playlists = Array.isArray(value.playlists)
+        ? value.playlists
+            .filter((item: any) => item && typeof item.id === 'string' && typeof item.title === 'string')
+            .map((item: any) => {
+                const playlist = { ...item, tracks: Array.isArray(item.tracks) ? item.tracks.filter(isTrack) : [] };
+                if (typeof item.trackCount !== 'number') delete playlist.trackCount;
+                return playlist;
+            })
+        : [];
     data.history = Array.isArray(value.history) ? value.history.filter(isTrack) : [];
-    data.queue = value.queue && Array.isArray(value.queue.queue)
-        ? { ...value.queue, queue: value.queue.queue.filter(isTrack), shuffledQueue: Array.isArray(value.queue.shuffledQueue) ? value.queue.shuffledQueue.filter(isTrack) : [], originalQueueBeforeShuffle: Array.isArray(value.queue.originalQueueBeforeShuffle) ? value.queue.originalQueueBeforeShuffle.filter(isTrack) : [] }
-        : { queue: [], shuffledQueue: [], originalQueueBeforeShuffle: [], currentQueueIndex: -1, shuffleActive: false, repeatMode: 0 };
+    if (value.queue && Array.isArray(value.queue.queue)) {
+        const { originalQueueBeforeShuffle, ...queue } = value.queue;
+        data.queue = {
+            ...queue,
+            queue: value.queue.queue.filter(isTrack),
+            shuffledQueue: Array.isArray(value.queue.shuffledQueue) ? value.queue.shuffledQueue.filter(isTrack) : [],
+            ...(Array.isArray(originalQueueBeforeShuffle)
+                ? { originalQueueBeforeShuffle: originalQueueBeforeShuffle.filter(isTrack) }
+                : {}),
+        };
+    } else {
+        data.queue = { queue: [], shuffledQueue: [], originalQueueBeforeShuffle: [], currentQueueIndex: -1, shuffleActive: false, repeatMode: 0 };
+    }
     data.contentBlocking = {
         blockedTracks: Array.isArray(value.contentBlocking?.blockedTracks) ? value.contentBlocking.blockedTracks.filter((id: unknown) => typeof id === 'string') : [],
         blockedAlbums: Array.isArray(value.contentBlocking?.blockedAlbums) ? value.contentBlocking.blockedAlbums.filter((id: unknown) => typeof id === 'string') : [],
