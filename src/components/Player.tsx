@@ -61,11 +61,11 @@ export default function Player() {
 
     return (
         <>
-            <div className={`absolute bottom-0 sm:bottom-6 left-1/2 -translate-x-1/2 w-full sm:w-[95%] lg:w-[90%] max-w-[1200px] sm:rounded-[2.5rem] bg-white/80 dark:bg-[#121212]/80 backdrop-blur-2xl shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1),0_0_20px_rgba(0,0,0,0.05)] dark:shadow-none border-t sm:border border-slate-200 dark:border-white/[0.05] z-50 flex flex-col justify-center px-3 sm:px-6 h-[76px] sm:h-[96px] pb-[env(safe-area-inset-bottom)] transition-all ${isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
-                <div className="flex items-center justify-between h-full gap-1 sm:gap-4 relative min-w-0">
+            <div className={`absolute bottom-0 sm:bottom-3 left-1/2 -translate-x-1/2 w-full sm:w-[95%] lg:w-[90%] max-w-[1200px] sm:rounded-[18px] bg-white/80 dark:bg-[#1A1815]/95 backdrop-blur-2xl shadow-[0_20px_40px_-10px_rgba(0,0,0,0.1),0_0_20px_rgba(0,0,0,0.05)] dark:shadow-[0_12px_40px_rgba(0,0,0,0.28)] border-t sm:border border-slate-200 dark:border-[#39342D] z-50 flex flex-col justify-center px-2.5 sm:px-6 h-[76px] sm:h-[96px] transition-all ${isFullscreen ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}>
+                <div className="relative grid h-full min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1 sm:flex sm:justify-between sm:gap-4">
 
                     {/* LEFT: Track Info */}
-                    <div className="flex items-center gap-2 sm:gap-4 w-[34%] sm:w-[30%] min-w-0 pr-1 sm:pr-2">
+                    <div className="col-start-1 col-end-2 flex min-w-0 items-center gap-2 pr-1 sm:w-[30%] sm:flex-none sm:gap-4 sm:pr-2">
                         <motion.div
                             layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}
                             whileHover={{ scale: 1.05 }}
@@ -116,7 +116,7 @@ export default function Player() {
                     </div>
 
                     {/* CENTER: Main Controls */}
-                    <div className="absolute left-1/2 -translate-x-1/2 w-[60%] md:relative md:left-auto md:translate-x-0 md:w-auto flex sm:flex-col items-center justify-center sm:justify-center md:flex-1 min-w-0 md:max-w-[500px] gap-2">
+                    <div className="relative col-start-2 col-end-3 flex w-auto flex-shrink-0 items-center justify-center gap-2 sm:absolute sm:left-1/2 sm:w-[60%] sm:-translate-x-1/2 sm:flex-col sm:min-w-0 sm:max-w-[500px] md:relative md:left-auto md:w-auto md:flex-1 md:translate-x-0">
                         <div className="flex items-center gap-1.5 sm:gap-5 max-[360px]:gap-1">
                             <motion.button
                                 whileHover={{ scale: 1.1 }}
@@ -131,7 +131,7 @@ export default function Player() {
                                 whileHover={{ scale: 1.1 }}
                                 whileTap={{ scale: 0.9 }}
                                 onClick={handleSkipBack}
-                                className="text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+                                className="rounded-full p-1.5 text-slate-700 transition-colors hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400"
                             >
                                 <SkipBack className="w-5 h-5 md:w-6 md:h-6 fill-current" />
                             </motion.button>
@@ -141,7 +141,7 @@ export default function Player() {
                                 whileHover={{ scale: 1.05 }}
                                 whileTap={{ scale: 0.95 }}
                                 transition={{ type: "spring", stiffness: 400, damping: 17 }}
-                                className="w-11 h-11 sm:w-14 sm:h-14 max-[360px]:w-10 max-[360px]:h-10 flex items-center justify-center bg-indigo-600 dark:bg-indigo-500 text-white rounded-full shadow-lg shadow-indigo-200 dark:shadow-indigo-500/20 hover:bg-indigo-500 dark:hover:bg-indigo-400 transition-colors flex-shrink-0"
+                                className="w-11 h-11 sm:w-14 sm:h-14 max-[360px]:w-10 max-[360px]:h-10 flex items-center justify-center bg-[var(--cta-bg)] text-[var(--cta-text)] dark:bg-[#F2EFE9] dark:text-[#11100E] rounded-full shadow-lg shadow-indigo-200 dark:shadow-none hover:brightness-110 transition-colors flex-shrink-0"
                             >
                                 {isPlaying ? (
                                     <Pause className="w-5 h-5 sm:w-6 sm:h-6 fill-current" />
@@ -154,7 +154,7 @@ export default function Player() {
                                 whileHover={{ scale: 1.1 }}
                                 whileTap={{ scale: 0.9 }}
                                 onClick={handleSkipForward}
-                                className="text-slate-700 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors ml-1 sm:ml-0"
+                                className="ml-1 rounded-full p-1.5 text-slate-700 transition-colors hover:text-indigo-600 dark:text-slate-300 dark:hover:text-indigo-400 sm:ml-0"
                             >
                                 <SkipForward className="w-5 h-5 md:w-6 md:h-6 fill-current" />
                             </motion.button>
@@ -258,11 +258,10 @@ export default function Player() {
                 </div>
 
                 {/* Mobile Timeline */}
-                <div className="sm:hidden absolute top-0 left-0 w-full h-[3px] bg-slate-100 dark:bg-white/10 cursor-pointer" onClick={handleMobileSeek}>
-                    <div
-                        className="h-full bg-indigo-500 relative transition-[width] duration-75"
-                        style={{ width: duration > 0 ? `${(currentTime / duration) * 100}%` : '0%' }}
-                    ></div>
+                <div className="sm:hidden absolute top-0 left-0 z-10 h-3 w-full cursor-pointer" onClick={handleMobileSeek}>
+                    <div className="h-[3px] w-full bg-slate-100 dark:bg-white/10">
+                        <div className="relative h-full bg-indigo-500 transition-[width] duration-75" style={{ width: duration > 0 ? `${(currentTime / duration) * 100}%` : '0%' }} />
+                    </div>
                 </div>
             </div>
         </>

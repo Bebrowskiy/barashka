@@ -14,7 +14,7 @@ export default function AboutModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsAboutOpen(false)}
         >
           <motion.div
@@ -22,7 +22,7 @@ export default function AboutModal() {
              animate={{ scale: 1, opacity: 1, y: 0 }}
              exit={{ scale: 0.95, opacity: 0, y: 20 }}
              onClick={e => e.stopPropagation()}
-             className="bg-white dark:bg-[#1A1A1A] text-slate-900 dark:text-white rounded-[2.5rem] shadow-2xl dark:shadow-none overflow-y-auto max-h-[90vh] w-full max-w-md p-8 sm:p-10 relative hide-scrollbar border border-transparent dark:border-white/[0.05]"
+             className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-[2rem] border border-transparent bg-white p-5 text-slate-900 shadow-2xl dark:border-white/[0.05] dark:bg-[#1A1A1A] dark:text-white dark:shadow-none sm:rounded-[2.5rem] sm:p-10"
           >
             <button 
                onClick={() => setIsAboutOpen(false)}

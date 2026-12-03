@@ -158,9 +158,9 @@ export default function FullscreenPlayer() {
                         <div className="absolute inset-0 bg-black/50" />
                     </div>
 
-                    <div className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden">
+                    <div className="relative z-10 flex-1 min-h-0 flex flex-col overflow-hidden pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]">
                         {/* Top Bar */}
-                        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-2 sm:gap-4 px-3 py-3 sm:p-6 flex-shrink-0">
+                        <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-1.5 sm:gap-4 px-2.5 min-[380px]:px-3 py-2.5 sm:p-6 pl-[max(0.625rem,env(safe-area-inset-left))] pr-[max(0.625rem,env(safe-area-inset-right))] flex-shrink-0">
                             <button onClick={closeFullscreen} aria-label="Close player" className="p-2 sm:p-3 bg-white/10 hover:bg-white/20 rounded-full transition-colors backdrop-blur-md">
                                 <ChevronDown className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
                             </button>
@@ -220,14 +220,14 @@ export default function FullscreenPlayer() {
                         {/* Main Content Area */}
                         <div className="flex-1 min-h-0 overflow-hidden relative">
                             {isYouTubeTrack && currentTrack && (
-                                <div className="absolute z-20 top-0 left-4 right-4">
+                                <div className="youtube-stage-shell absolute z-20 top-0 left-1/2 -translate-x-1/2">
                                     <YouTubeStage track={currentTrack} />
                                 </div>
                             )}
                             <AnimatePresence mode="wait">
                                 {activeTab === 'player' ? (
-                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col overflow-y-auto hide-scrollbar px-4 sm:px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-6 sm:pb-8`}>
-                                        <div className={`flex-1 min-h-full flex flex-col ${isYouTubeTrack ? '' : 'lg:flex-row'} items-center justify-center gap-5 sm:gap-8 lg:gap-12 xl:gap-16 py-3 sm:py-6`}>
+                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col overflow-y-auto overscroll-contain hide-scrollbar px-4 sm:px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-4 sm:pb-6`}>
+                                        <div className={`flex-1 min-h-full flex flex-col items-center ${isYouTubeTrack ? 'justify-start gap-3 py-2 sm:gap-4 sm:py-4' : 'lg:flex-row justify-center gap-5 sm:gap-8 lg:gap-12 xl:gap-16 py-3 sm:py-6'}`}>
                                             {!isYouTubeTrack && <motion.div className="w-[min(76vw,34dvh,320px)] lg:w-[min(34vw,64dvh,480px)] aspect-square rounded-[1.5rem] sm:rounded-[2rem] lg:rounded-[3rem] overflow-hidden shadow-2xl flex-shrink-0 relative group" layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}>
                                                 {currentTrack?.cover ? (
                                                     <img src={currentTrack.cover} className="w-full h-full object-cover relative z-10 transition-transform duration-700 group-hover:scale-105" />
@@ -237,19 +237,19 @@ export default function FullscreenPlayer() {
                                             </motion.div>}
 
                                             <div className="w-full max-w-[500px] min-w-0 flex flex-col justify-center">
-                                                <div className="flex items-start justify-between mb-4 sm:mb-8 z-10">
+                                                <div className={`z-10 flex items-start justify-between ${isYouTubeTrack ? 'mb-3 sm:mb-4' : 'mb-4 sm:mb-8'}`}>
                                                     <div className="flex flex-col min-w-0 pr-4">
-                                                        <h2 className="text-2xl sm:text-3xl lg:text-5xl font-display font-black text-white mb-1 sm:mb-2 truncate">{currentTrack?.title || t('right-no-track')}</h2>
-                                                        <p onClick={() => { if (currentTrack?.artist) { setIsFullscreen(false); openArtistForTrack(currentTrack); } }} className="text-lg lg:text-2xl font-bold text-white/60 truncate cursor-pointer hover:underline hover:text-white w-fit transition-colors">{currentTrack?.artist || t('player-unknown-artist')}</p>
+                                                        <h2 className="text-[clamp(1.25rem,5vw,3rem)] font-display font-black leading-tight text-white mb-1 sm:mb-2 line-clamp-2 [overflow-wrap:anywhere]">{currentTrack?.title || t('right-no-track')}</h2>
+                                                        <p onClick={() => { if (currentTrack?.artist) { setIsFullscreen(false); openArtistForTrack(currentTrack); } }} className="max-w-full text-base lg:text-2xl font-bold text-white/60 line-clamp-1 [overflow-wrap:anywhere] cursor-pointer hover:underline hover:text-white w-fit transition-colors">{currentTrack?.artist || t('player-unknown-artist')}</p>
                                                     </div>
                                                     {currentTrack && (
-                                                        <button className={`p-4 rounded-full transition-colors flex-shrink-0 bg-white/10 hover:bg-white/20 backdrop-blur-md ${isLiked ? 'text-rose-400' : 'text-white'}`} onClick={(e) => { toggleLike(currentTrack.id, e); showToast(isLiked ? t('playlist-removed') : t('playlist-added')); }}>
-                                                            <Heart className="w-7 h-7 lg:w-8 lg:h-8" fill={isLiked ? 'currentColor' : 'none'} />
+                                                        <button className={`rounded-full transition-colors flex-shrink-0 bg-white/10 backdrop-blur-md hover:bg-white/20 ${isYouTubeTrack ? 'p-2 sm:p-3' : 'p-4'} ${isLiked ? 'text-rose-400' : 'text-white'}`} onClick={(e) => { toggleLike(currentTrack.id, e); showToast(isLiked ? t('playlist-removed') : t('playlist-added')); }}>
+                                                            <Heart className={isYouTubeTrack ? 'w-5 h-5 sm:w-6 sm:h-6' : 'w-7 h-7 lg:w-8 lg:h-8'} fill={isLiked ? 'currentColor' : 'none'} />
                                                         </button>
                                                     )}
                                                 </div>
 
-                                                <div className="w-full mb-4 sm:mb-8 z-10">
+                                                <div className={`w-full z-10 ${isYouTubeTrack ? 'mb-3 sm:mb-4' : 'mb-4 sm:mb-8'}`}>
                                                     <div className="h-2 w-full bg-white/20 rounded-full mb-4 cursor-pointer relative overflow-hidden group" onClick={handleSeek}>
                                                         <div className={`absolute left-0 top-0 h-full bg-white rounded-full flex items-center justify-end transition-[width] duration-75 ${isPlaying ? 'animate-[pulse_2s_infinite]' : ''}`} style={{ width: duration > 0 ? `${(currentTime / duration) * 100}%` : '0%' }}>
                                                             <div className="w-3 h-3 bg-white rounded-full shadow-md opacity-0 group-hover:opacity-100 translate-x-1.5 transition-opacity"></div>
@@ -261,14 +261,14 @@ export default function FullscreenPlayer() {
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center justify-between mb-4 sm:mb-8 z-10">
+                                                <div className={`z-10 flex items-center justify-between ${isYouTubeTrack ? 'mb-3 sm:mb-4' : 'mb-4 sm:mb-8'}`}>
                                                     <button onClick={toggleShuffle} className={`transition-colors ${isShuffle ? 'text-indigo-400' : 'text-white/50 hover:text-white'}`}>
                                                         <Shuffle className="w-6 h-6 lg:w-7 lg:h-7" strokeWidth={2.5} />
                                                     </button>
                                                     <button onClick={() => audioEngine.playPrev()} className="text-white hover:text-indigo-400 transition-colors">
                                                         <SkipBack className="w-8 h-8 lg:w-10 lg:h-10 fill-current" />
                                                     </button>
-                                                    <motion.button onClick={togglePlay} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="w-16 h-16 sm:w-20 sm:h-20 lg:w-24 lg:h-24 flex items-center justify-center bg-white text-slate-900 rounded-full shadow-2xl hover:bg-indigo-50 transition-colors flex-shrink-0">
+                                                    <motion.button onClick={togglePlay} whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }} className="w-[clamp(4rem,10dvh,6rem)] h-[clamp(4rem,10dvh,6rem)] flex items-center justify-center bg-white dark:bg-[#F2EFE9] text-slate-900 dark:text-[#11100E] rounded-full shadow-2xl hover:bg-slate-100 dark:hover:bg-white transition-colors flex-shrink-0">
                                                         {isPlaying ? <Pause className="w-8 h-8 lg:w-10 lg:h-10 fill-current" /> : <Play className="w-8 h-8 lg:w-10 lg:h-10 fill-current pl-2" />}
                                                     </motion.button>
                                                     <button onClick={() => audioEngine.playNext()} className="text-white hover:text-indigo-400 transition-colors">
@@ -297,7 +297,7 @@ export default function FullscreenPlayer() {
                                         </div>
                                     </motion.div>
                                 ) : activeTab === 'lyrics' ? (
-                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-16 sm:pb-32`}>
+                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-16 sm:pb-32`}>
                                         {lyricsLoading ? (
                                             <div className="flex items-center justify-center h-full">
                                                 <div className="flex gap-2">
@@ -358,7 +358,7 @@ export default function FullscreenPlayer() {
                                         )}
                                     </motion.div>
                                 ) : (
-                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll className={`absolute inset-x-0 ${isYouTubeTrack ? 'top-[250px] sm:top-[300px] md:top-[360px] bottom-0' : 'inset-y-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-y-auto hide-scrollbar max-w-4xl mx-auto w-full pb-24 sm:pb-32`}>
+                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-y-auto overscroll-contain hide-scrollbar max-w-4xl mx-auto w-full pb-24 sm:pb-32`}>
                                         <div className="flex items-center justify-between mb-8">
                                             <h3 className="text-3xl font-display font-black text-white">{t('fullscreen-up-next')}</h3>
                                         </div>

@@ -96,7 +96,7 @@ export default function App() {
   });
 
   return (
-    <div className="flex h-[100dvh] w-full bg-[#F2F4F8] dark:bg-[#000000] text-slate-800 dark:text-slate-200 p-1.5 sm:p-3 xl:p-4 gap-1.5 sm:gap-3 xl:gap-4 overflow-hidden font-sans selection:bg-indigo-200 dark:selection:bg-indigo-500/30">
+    <div className="app-root flex h-[100dvh] w-full min-w-0 min-h-0 bg-[#F2F4F8] dark:bg-[#11100E] text-slate-800 dark:text-[#F2EFE9] p-1.5 sm:p-3 xl:p-4 gap-1.5 sm:gap-3 xl:gap-4 overflow-hidden font-sans selection:bg-indigo-200 dark:selection:bg-[#DFA356]/30">
 
       {/* Mobile Overlay */}
       {isMobileMenuOpen && (
@@ -111,7 +111,7 @@ export default function App() {
         <Sidebar onClose={() => setIsMobileMenuOpen(false)} onOpenProfile={() => setShowProfile(true)} />
       </div>
 
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 relative h-full">
+      <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col">
         <Suspense fallback={<ViewLoader />}>
           {showHistory ? (
             <HistoryView onBack={() => setShowHistory(false)} />
@@ -155,7 +155,7 @@ export default function App() {
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="fixed bottom-28 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-full shadow-2xl font-bold z-[100] border border-slate-700/50"
+            className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:bottom-32 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] break-words text-center bg-slate-900 text-white px-5 sm:px-6 py-3 rounded-full shadow-2xl font-bold z-[100] border border-slate-700/50"
           >
             {toastMessage}
           </motion.div>

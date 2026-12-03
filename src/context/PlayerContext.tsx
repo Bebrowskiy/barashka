@@ -16,6 +16,7 @@ export interface ArtistState {
     verified?: boolean;
     coverPhoto?: string;
     bio?: string;
+    handle?: string;
     followerCount?: number;
     trackCount?: number;
     nextPage?: string;
@@ -69,6 +70,7 @@ interface PlayerContextType {
     openPlaylist: (playlist: any) => void;
     loadMorePlaylist: (nextPage?: string) => Promise<{ tracks: Track[]; nextPage?: string }>;
     refreshPlaylists: () => Promise<void>;
+    refreshLibrary: () => Promise<void>;
     userPlaylists: Playlist[];
     addTrackToPlaylist: (playlistId: string, track: Track) => Promise<void>;
     removeTrackFromPlaylist: (playlistId: string, trackId: string) => Promise<void>;
@@ -164,6 +166,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         } catch (err) {
             console.error('Failed to load playlists:', err);
         }
+    }, []);
+
+    const refreshLibrary = useCallback(async () => {
+        const [tracks, albums, artists, playlists] = await Promise.all([
+            db.getFavorites('track'), db.getFavorites('album'), db.getFavorites('artist'), db.getPlaylists(),
+        ]);
+        setLikedTracks(new Set(tracks.map(track => track.id)));
+        setLikedAlbums(new Set(albums.map(album => album.id)));
+        setLikedArtists(new Set(artists.map(artist => artist.id)));
+        setUserPlaylists(playlists);
+        setThemeState(themeSettings.get());
+        setSelectedPlaylist(current => current ? playlists.find(playlist => playlist.id === current.id) || current : current);
     }, []);
 
     useEffect(() => {
@@ -427,8 +441,14 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                     const found = result.items[0];
                     setSelectedArtist({
                         id: found.id || artist.toLowerCase().replace(/\s/g, '-'),
-                        name: found.artist || found.title || artist,
-                        avatar: found.cover || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist)}&backgroundColor=6366f1`,
+                        name: found.name || artist,
+                        avatar: typeof found.avatar === 'string' ? found.avatar : `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist)}&backgroundColor=6366f1`,
+                        verified: Boolean(found.verified ?? found.isVerified),
+                        coverPhoto: found.coverPhoto,
+                        bio: found.bio,
+                        handle: found.handle,
+                        followerCount: found.followerCount,
+                        trackCount: found.trackCount,
                     });
                 } else {
                     setSelectedArtist({
@@ -451,9 +471,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
                 name: artist.name || artist.title || artist.artist || 'Unknown',
                 avatar: artist.avatar || artist.cover || `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(artist.name || artist.title || '')}&backgroundColor=6366f1`,
                 monthlyListeners: artist.monthlyListeners,
-                verified: Boolean(artist.verified),
+                verified: Boolean(artist.verified ?? artist.isVerified),
                 coverPhoto: artist.coverPhoto,
                 bio: artist.bio,
+                handle: artist.handle,
                 followerCount: artist.followerCount,
                 trackCount: artist.trackCount,
                 nextPage: artist.nextPage,
@@ -463,6 +484,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }, []);
 
     const openArtistForTrack = useCallback(async (track: Track) => {
+        if (track.id.startsWith('a:')) {
+            try {
+                const resolvedTrack = track.artists?.some(artist => artist.id.startsWith('a:'))
+                    ? track
+                    : await musicAPI.getTrack(track.id);
+                const artistRef = resolvedTrack.artists?.find(artist => artist.id.startsWith('a:'));
+                if (artistRef) {
+                    const { artist } = await musicAPI.getArtist(artistRef.id);
+                    openArtist({
+                        id: artist.id,
+                        name: artist.name,
+                        avatar: typeof artist.avatar === 'string' ? artist.avatar : '',
+                        bio: artist.bio,
+                        handle: artist.handle,
+                        verified: artist.isVerified,
+                        followerCount: artist.followerCount,
+                        trackCount: artist.trackCount,
+                    });
+                }
+            } catch { /* Audius artist pages are optional when profile data is unavailable. */ }
+            return;
+        }
         let youtubeArtist = track.artists?.find(artist => artist.id.startsWith('y:') && artist.id !== 'y:unknown');
         if (track.id.startsWith('y:') && !youtubeArtist) {
             try {
@@ -512,27 +555,28 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             const selected = {
                 id: playlist.id || playlist.title?.toLowerCase().replace(/\s/g, '-') || 'unknown',
                 title: playlist.title || 'Untitled Playlist',
-                creator: playlist.creator || (String(playlist.id || '').startsWith('y:') ? '' : 'Barashka'),
+                creator: playlist.creator || (typeof playlist.artist === 'string' ? playlist.artist : playlist.artist?.name) || (String(playlist.id || '').startsWith('y:') || String(playlist.id || '').startsWith('a:') ? '' : 'Barashka'),
                 description: playlist.description || '',
                 cover: playlist.cover,
                 tracks: playlist.tracks || [],
                 trackCount: playlist.trackCount,
                 nextPage: playlist.nextPage,
                 createdAt: playlist.createdAt,
-                isLoading: Boolean(playlist.id?.startsWith('y:') && !playlist.tracks?.length),
+                isLoading: Boolean((playlist.id?.startsWith('y:') || playlist.id?.startsWith('a:')) && !playlist.tracks?.length),
                 loadError: undefined,
             };
             setSelectedPlaylist(selected);
             setActiveView('playlist');
-            if (selected.id.startsWith('y:') && selected.isLoading) {
+            if ((selected.id.startsWith('y:') || selected.id.startsWith('a:')) && selected.isLoading) {
                 try {
                     const result = await musicAPI.getPlaylist(selected.id);
                     setSelectedPlaylist(current => current?.id === selected.id
                         ? { ...current, title: result.playlist.title || current.title, creator: result.playlist.creator || current.creator, description: result.playlist.description || current.description, cover: result.playlist.cover || current.cover, tracks: result.tracks, trackCount: result.playlist.trackCount || result.tracks.length, nextPage: result.playlist.nextPage, isLoading: false, loadError: undefined }
                         : current);
                 } catch {
-                    setSelectedPlaylist(current => current?.id === selected.id ? { ...current, isLoading: false, loadError: 'Could not load this YouTube playlist.' } : current);
-                    showToast('Could not load this YouTube playlist');
+                    const providerName = selected.id.startsWith('a:') ? 'Audius' : 'YouTube';
+                    setSelectedPlaylist(current => current?.id === selected.id ? { ...current, isLoading: false, loadError: `Could not load this ${providerName} playlist.` } : current);
+                    showToast(`Could not load this ${providerName} playlist`);
                 }
             }
         }
@@ -540,7 +584,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     }, [userPlaylists, showToast]);
 
     const loadMorePlaylist = useCallback(async (requestedNextPage?: string) => {
-        if (!selectedPlaylist?.id.startsWith('y:')) return { tracks: [], nextPage: undefined };
+        if (!selectedPlaylist?.id.startsWith('y:') && !selectedPlaylist?.id.startsWith('a:')) return { tracks: [], nextPage: undefined };
         const token = requestedNextPage || selectedPlaylist.nextPage;
         if (!token) return { tracks: [], nextPage: undefined };
         const playlistId = selectedPlaylist.id;
@@ -620,6 +664,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
             openPlaylist,
             loadMorePlaylist,
             refreshPlaylists,
+            refreshLibrary,
             userPlaylists,
             addTrackToPlaylist,
             removeTrackFromPlaylist,

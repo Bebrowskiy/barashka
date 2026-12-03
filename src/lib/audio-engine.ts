@@ -817,6 +817,31 @@ class AudioEngine {
         localStorage.setItem('barashka-queue', JSON.stringify(state));
     }
 
+    restoreQueueState(snapshot: {
+        queue: Track[];
+        shuffledQueue?: Track[];
+        originalQueueBeforeShuffle?: Track[];
+        currentQueueIndex?: number;
+        shuffleActive?: boolean;
+        repeatMode?: number;
+    }): void {
+        this.pausePlayback();
+        this.state.queue = [...(snapshot.queue || [])];
+        this.state.shuffledQueue = [...(snapshot.shuffledQueue || [])];
+        this.state.originalQueueBeforeShuffle = [...(snapshot.originalQueueBeforeShuffle || snapshot.queue || [])];
+        this.state.currentQueueIndex = Number.isInteger(snapshot.currentQueueIndex) ? snapshot.currentQueueIndex! : -1;
+        this.state.shuffleActive = Boolean(snapshot.shuffleActive);
+        this.state.repeatMode = (snapshot.repeatMode ?? REPEAT_MODE.OFF) as RepeatMode;
+        const currentQueue = this.getCurrentQueue();
+        this.state.currentTrack = this.state.currentQueueIndex >= 0 && this.state.currentQueueIndex < currentQueue.length
+            ? currentQueue[this.state.currentQueueIndex]
+            : null;
+        this.state.currentTime = 0;
+        this.state.duration = this.state.currentTrack?.duration || 0;
+        this.updateState({});
+        this.saveQueueState();
+    }
+
     private loadQueueState(): void {
         try {
             const saved = localStorage.getItem('barashka-queue');

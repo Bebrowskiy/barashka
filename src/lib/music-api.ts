@@ -132,24 +132,58 @@ class MusicAPIClient {
         };
     }
 
-    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Artist>> {
         if (this.getActiveProvider() === 'internet_archive') {
             return internetArchiveAPI.searchArtists(query, options);
         }
         if (this.getActiveProvider() === 'jamendo') {
             return jamendoAPI.searchArtists(query, options);
         }
+        if (this.getActiveProvider() === 'audius') {
+            return audiusAPI.searchArtists(query, options);
+        }
         return youtubeAPI.searchArtists(query, { limit: options.limit, signal: options.signal });
     }
 
-    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Album>> {
         if (this.getActiveProvider() === 'internet_archive') {
             return internetArchiveAPI.searchAlbums(query, options);
         }
         if (this.getActiveProvider() === 'jamendo') {
             return jamendoAPI.searchAlbums(query, options);
         }
+        if (this.getActiveProvider() === 'audius') {
+            return audiusAPI.searchAlbums(query, options);
+        }
         return youtubeAPI.searchAlbums(query, { limit: options.limit, signal: options.signal });
+    }
+
+    async searchAlbumsFromProviders(query: string, providers: SearchProvider[], options: { limit?: number; signal?: AbortSignal } = {}): Promise<Album[]> {
+        const sources = providers.filter(provider => provider !== 'youtube');
+        const results = await Promise.allSettled(sources.map(provider => {
+            switch (provider) {
+                case 'audius': return audiusAPI.searchAlbums(query, { limit: options.limit, signal: options.signal });
+                case 'internet_archive': return internetArchiveAPI.searchAlbums(query, { limit: options.limit, signal: options.signal });
+                case 'jamendo': return jamendoAPI.searchAlbums(query, { limit: options.limit, signal: options.signal });
+            }
+        }));
+        const albums: Album[] = [];
+        results.forEach(result => { if (result.status === 'fulfilled') albums.push(...result.value.items); });
+        return [...new Map<string, Album>(albums.map(album => [album.id, album])).values()];
+    }
+
+    async searchArtistsFromProviders(query: string, providers: SearchProvider[], options: { limit?: number; signal?: AbortSignal } = {}): Promise<Artist[]> {
+        const sources = providers.filter(provider => provider !== 'youtube');
+        const results = await Promise.allSettled(sources.map(provider => {
+            switch (provider) {
+                case 'audius': return audiusAPI.searchArtists(query, { limit: options.limit, signal: options.signal });
+                case 'internet_archive': return internetArchiveAPI.searchArtists(query, { limit: options.limit, signal: options.signal });
+                case 'jamendo': return jamendoAPI.searchArtists(query, { limit: options.limit, signal: options.signal });
+            }
+        }));
+        const artists: Artist[] = [];
+        results.forEach(result => { if (result.status === 'fulfilled') artists.push(...result.value.items); });
+        return [...new Map<string, Artist>(artists.map(artist => [artist.id, artist])).values()];
     }
 
     async getTrack(id: string, _quality?: QualityPreset): Promise<Track> {
@@ -162,12 +196,14 @@ class MusicAPIClient {
     async getStreamUrl(id: string, _quality?: QualityPreset): Promise<string> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getStreamUrl(id);
         if (id.startsWith('j:')) return jamendoAPI.getStreamUrl(id);
+        if (id.startsWith('a:')) return audiusAPI.getStreamUrl(id);
         return youtubeAPI.getStreamUrl(id);
     }
 
     async getAlbum(id: string): Promise<{ album: Album; tracks: Track[] }> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getAlbum(id);
         if (id.startsWith('j:')) return jamendoAPI.getAlbum(id);
+        if (id.startsWith('a:')) return audiusAPI.getAlbum(id);
         const playlist = await youtubeAPI.getPlaylist(id);
         return {
             album: {
@@ -182,6 +218,7 @@ class MusicAPIClient {
     async getArtist(id: string): Promise<{ artist: Artist; albums: Album[]; tracks: Track[]; nextPage?: string }> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getArtist(id);
         if (id.startsWith('j:')) return jamendoAPI.getArtist(id);
+        if (id.startsWith('a:')) return audiusAPI.getArtist(id);
         return youtubeAPI.getArtist(id);
     }
 
@@ -194,16 +231,28 @@ class MusicAPIClient {
             const { album, tracks } = await jamendoAPI.getAlbum(id);
             return { playlist: album, tracks };
         }
+        if (id.startsWith('a:')) {
+            const { album, tracks, nextPage } = await audiusAPI.getAlbum(id);
+            return { playlist: { ...album, creator: typeof album.artist === 'string' ? album.artist : album.artist?.name, nextPage }, tracks };
+        }
         return youtubeAPI.getPlaylist(id);
     }
 
     async getPlaylistNextPage(id: string, nextPage: string): Promise<{ tracks: Track[]; nextPage?: string }> {
+        if (id.startsWith('a:')) return audiusAPI.getPlaylistNextPage(id, nextPage);
         return youtubeAPI.getPlaylistNextPage(id, nextPage);
     }
 
     async getTrackRecommendations(id: string): Promise<Track[]> {
         if (id.startsWith('ia:')) return internetArchiveAPI.getTrackRecommendations(id);
         if (id.startsWith('j:')) return jamendoAPI.getTrackRecommendations(id);
+        if (id.startsWith('a:')) {
+            const track = await audiusAPI.getTrack(id);
+            const artistId = track?.artists?.[0]?.id;
+            if (!artistId) return [];
+            const artist = await audiusAPI.getArtist(artistId);
+            return artist.tracks.filter(item => item.id !== id).slice(0, 20);
+        }
         return youtubeAPI.getTrackRecommendations(id);
     }
 
@@ -211,6 +260,7 @@ class MusicAPIClient {
         this.cache.clear();
         this.streamCache.clear();
         await youtubeAPI.clearCache();
+        await audiusAPI.clearCache();
         await jamendoAPI.clearCache();
         await internetArchiveAPI.clearCache();
     }

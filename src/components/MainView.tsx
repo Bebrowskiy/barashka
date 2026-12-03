@@ -47,7 +47,6 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
     } = usePlayer();
     const { t } = useI18n();
 
-    const [mixTracks, setMixTracks] = useState<Track[]>([]);
     const [mixLoading, setMixLoading] = useState(false);
     const [recommendedTracks, setRecommendedTracks] = useState<Track[]>([]);
     const [recommendedAlbums, setRecommendedAlbums] = useState<any[]>([]);
@@ -89,7 +88,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
 
         // Load recommended tracks
         try {
-            const result = await musicAPI.searchTracks('popular music 2026', { limit: 12 });
+            const result = await musicAPI.searchTracks('popular music 2026', { limit: 8 });
             setRecommendedTracks(result.items);
         } catch {
             setRecommendedTracks([]);
@@ -171,7 +170,6 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
             }
 
             if (tracks.length > 0) {
-                setMixTracks(tracks);
                 playTrackWithQueue(tracks[0], tracks, 0);
                 toggleMix('daily-fluff');
                 showToast('Mix started');
@@ -240,28 +238,45 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
             const catalogTask = shouldSearchCatalog
                 ? youtubeAPI.searchCatalog(query, catalogFilter, { limit: searchCategory === 'all' ? 18 : trackLimit })
                 : Promise.resolve(null);
-            const [tracksSettled, catalogSettled] = await Promise.allSettled([trackTask, catalogTask]);
+            const shouldSearchAlbums = searchCategory === 'all' || searchCategory === 'playlists';
+            const shouldSearchArtists = searchCategory === 'all' || searchCategory === 'channels';
+            const providerAlbumsTask = shouldSearchAlbums
+                ? musicAPI.searchAlbumsFromProviders(query, enabledSearchProviders, { limit: trackLimit })
+                : Promise.resolve([]);
+            const providerArtistsTask = shouldSearchArtists
+                ? musicAPI.searchArtistsFromProviders(query, enabledSearchProviders, { limit: trackLimit })
+                : Promise.resolve([]);
+            const [tracksSettled, catalogSettled, albumsSettled, artistsSettled] = await Promise.allSettled([trackTask, catalogTask, providerAlbumsTask, providerArtistsTask]);
             if (generation !== searchGenerationRef.current) return;
             const detailedResults = tracksSettled.status === 'fulfilled' ? tracksSettled.value : null;
             const catalog = catalogSettled.status === 'fulfilled' ? catalogSettled.value : null;
+            const providerAlbums = albumsSettled.status === 'fulfilled' ? albumsSettled.value : [];
+            const providerArtists = artistsSettled.status === 'fulfilled' ? artistsSettled.value : [];
             const catalogFailed = catalogSettled.status === 'rejected';
             const visibleTracks = searchCategory === 'videos'
                 ? (catalog?.videos || []).filter(t => !shouldHideTrack(t))
                 : (detailedResults?.result.items || []).filter(t => !shouldHideTrack(t));
-            let providerStatuses: SearchProviderResult[] = detailedResults?.providers || [];
-            if (shouldSearchCatalog && (catalogFailed || (catalog && !providerStatuses.some(item => item.provider === 'youtube')))) {
-                providerStatuses = [...providerStatuses.filter(item => item.provider !== 'youtube'), {
-                    provider: 'youtube',
-                    status: catalogFailed ? 'error' : catalog!.videos.length > 0 || catalog!.playlists.length > 0 || catalog!.channels.length > 0 ? 'success' : 'empty',
-                    count: catalog?.videos.length || catalog?.playlists.length || catalog?.channels.length || 0,
-                }];
-            }
+            const albumResults = [...new Map([...(catalog?.playlists || []), ...providerAlbums].map(album => [album.id, album])).values()];
+            const artistResults = [...new Map([...(catalog?.channels || []), ...providerArtists].map(artist => [artist.id, artist])).values()];
+            const providerStatusMap = new Map<SearchProvider, SearchProviderResult>((detailedResults?.providers || []).map(result => [result.provider, result]));
+            const providerStatuses: SearchProviderResult[] = enabledSearchProviders.map(provider => {
+                const current = providerStatusMap.get(provider);
+                const prefix = provider === 'audius' ? 'a:' : provider === 'internet_archive' ? 'ia:' : provider === 'jamendo' ? 'j:' : 'y:';
+                const catalogCount = provider === 'youtube' && catalog
+                    ? catalog.videos.length + catalog.playlists.length + catalog.channels.length
+                    : 0;
+                const libraryCount = provider === 'youtube' ? 0 :
+                    albumResults.filter(item => item.id.startsWith(prefix)).length + artistResults.filter(item => item.id.startsWith(prefix)).length;
+                const count = (current?.count || 0) + catalogCount + libraryCount;
+                const status = count > 0 ? 'success' : provider === 'youtube' && catalogFailed ? 'error' : current?.status || 'empty';
+                return { provider, status, count };
+            });
             setSearchProviderStatus(providerStatuses);
             if (catalog) setYoutubeCatalog(catalog);
             setSearchResults({
                 tracks: visibleTracks,
-                albums: searchCategory === 'all' || searchCategory === 'playlists' ? catalog?.playlists || [] : [],
-                artists: searchCategory === 'all' || searchCategory === 'channels' ? catalog?.channels || [] : [],
+                albums: albumResults,
+                artists: artistResults,
             });
             setSearchHasMoreTracks(searchCategory === 'videos'
                 ? Boolean(catalog?.nextPage)
@@ -336,10 +351,10 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
     };
 
     return (
-        <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
+        <div className="flex-1 min-h-0 bg-white dark:bg-[#1A1815] rounded-2xl sm:rounded-[20px] shadow-sm border border-slate-100 dark:border-[#2D2924] overflow-y-auto relative hide-scrollbar pb-32">
 
             {/* Top Bar */}
-            <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#0A0A0A]/90 backdrop-blur-xl px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center gap-4 border-b border-transparent dark:border-white/[0.02]">
+            <header className="sticky top-0 z-30 bg-white/90 dark:bg-[#1A1815]/95 backdrop-blur-xl px-4 sm:px-8 py-4 sm:py-6 flex justify-between items-center gap-4 border-b border-transparent dark:border-[#2D2924]">
                 <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
                     <Menu className="w-6 h-6" />
                 </button>
@@ -416,7 +431,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                 </div>
             </header>
 
-            <div className="px-4 sm:px-8 pb-10 space-y-12">
+                <div className="px-4 sm:px-8 pb-10 space-y-10">
 
                 {/* Search Results */}
                 {searchQuery === '.' ? (
@@ -476,7 +491,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                                         </div>
                                                     </div>
                                                     <div className="flex flex-col min-w-0">
-                                                        <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200'}`}>{track.title}</span>
+                                                        <span className="font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{track.title}</span>
                                                         <div className="flex items-center gap-1.5 min-w-0">
                                                             <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openTrackArtist(track); }}>{track.artist || 'Unknown'}</span>
                                                             {track.uploaderVerified && <BadgeCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" aria-label="Verified channel" />}
@@ -519,7 +534,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                                 <span className="absolute bottom-2 right-2 rounded-lg bg-black/65 text-white p-2"><ListMusic className="w-4 h-4" /></span>
                                             </div>
                                             <span className="block truncate font-bold text-sm text-slate-800 dark:text-white">{playlist.title}</span>
-                                            <span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{playlist.creator || 'YouTube'}{playlist.trackCount ? ` · ${playlist.trackCount} videos` : ''}</span>
+                                            <span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{playlist.creator || (typeof playlist.artist === 'string' ? playlist.artist : playlist.artist?.name) || providerLabel(playlist.id)}{playlist.trackCount ? ` · ${playlist.trackCount} ${String(playlist.id).startsWith('y:') ? 'videos' : 'tracks'}` : ''}</span>
                                         </button>
                                     ))}
                                 </div>
@@ -533,7 +548,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                     {searchResults.artists.map((channel: any) => (
                                         <button key={channel.id} type="button" onClick={() => openArtist(channel)} className="flex items-center gap-3 rounded-2xl p-3 text-left bg-slate-50 dark:bg-white/[0.03] hover:bg-slate-100 dark:hover:bg-white/[0.07] border border-slate-100 dark:border-white/[0.05] transition-colors min-w-0">
                                             <div className="w-12 h-12 shrink-0 rounded-full overflow-hidden bg-slate-200 dark:bg-slate-800">{channel.avatar && <img src={channel.avatar} alt="" loading="lazy" className="w-full h-full object-cover" />}</div>
-                                            <div className="min-w-0 flex-1"><span className="flex items-center gap-1 truncate font-bold text-sm text-slate-800 dark:text-white">{channel.name}{channel.verified && <BadgeCheck className="w-4 h-4 text-indigo-500 shrink-0" />}</span><span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{channel.monthlyListeners || 'YouTube channel'}{channel.trackCount ? ` · ${formatCount(channel.trackCount)} videos` : ''}</span></div>
+                                            <div className="min-w-0 flex-1"><span className="flex items-center gap-1 truncate font-bold text-sm text-slate-800 dark:text-white">{channel.name}{(channel.verified || channel.isVerified) && <BadgeCheck className="w-4 h-4 text-indigo-500 shrink-0" />}</span><span className="block truncate mt-1 text-xs text-slate-500 dark:text-slate-400">{channel.monthlyListeners || (channel.id?.startsWith('a:') ? channel.followerCount ? `${formatCount(channel.followerCount)} followers` : 'Audius artist' : providerLabel(channel.id))}{channel.trackCount ? ` · ${formatCount(channel.trackCount)} ${channel.id?.startsWith('y:') ? 'videos' : 'tracks'}` : ''}</span></div>
                                             <ExternalLink className="w-4 h-4 shrink-0 text-slate-400" />
                                         </button>
                                     ))}
@@ -564,27 +579,29 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                 {!searchQuery && (
                     <>
                         {/* Hero Banner / Mix */}
-                        <div className={`rounded-[2rem] p-8 sm:p-12 flex flex-col md:flex-row items-center justify-between shadow-lg relative overflow-hidden group transition-all duration-700 cursor-pointer ${isMixActive ? 'bg-indigo-950 scale-[1.01] shadow-xl shadow-indigo-900/20' : 'bg-[#0A0A14] hover:shadow-2xl hover:scale-[1.01]'}`} onClick={startMix}>
+                        <div className={`relative isolate min-h-[280px] sm:min-h-[300px] rounded-[14px] border p-6 sm:p-9 lg:px-11 lg:py-10 flex flex-col md:flex-row items-center justify-between overflow-hidden group transition-all duration-500 cursor-pointer ${isMixActive ? 'bg-[#EAD9BA] dark:bg-[#24211D] border-[#D5BD94] dark:border-[#5A4228] shadow-[0_14px_38px_rgba(87,65,35,0.08)] dark:shadow-[0_18px_48px_rgba(0,0,0,0.22)]' : 'bg-[#F0E7D5] dark:bg-[#201D19] border-[#DED2BE] dark:border-[#332E28] hover:border-[#CDB58D] dark:hover:border-[#514536] hover:shadow-[0_14px_38px_rgba(87,65,35,0.08)] dark:hover:shadow-[0_18px_48px_rgba(0,0,0,0.2)]'}`} onClick={startMix}>
                             {/* Playing Animation Background */}
-                            <div className={`absolute inset-0 transition-opacity duration-1000 pointer-events-none ${isMixActive ? 'opacity-100' : 'opacity-0'}`}>
-                                <div className="absolute top-0 left-0 w-full h-full bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-indigo-500/30 via-transparent to-transparent opacity-60"></div>
-                                <div className="absolute bottom-0 right-0 w-[500px] h-[500px] bg-purple-500/20 blur-[100px] rounded-full animate-[pulse_4s_infinite]"></div>
-                                <div className="absolute rounded-[2rem] inset-0 shadow-[inset_0_0_100px_rgba(79,70,229,0.3)]"></div>
+                            <div className={`absolute inset-0 transition-opacity duration-700 pointer-events-none ${isMixActive ? 'opacity-100' : 'opacity-60'}`}>
+                                <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_80%_50%,rgba(223,163,86,0.11),transparent_52%)]"></div>
+                                <div className="absolute -right-28 -top-56 h-[520px] w-[520px] rounded-full border border-[#C77A12]/[0.18] dark:border-[#DFA356]/[0.10]"></div>
+                                <div className="absolute -right-16 -top-44 h-[440px] w-[440px] rounded-full border border-[#8A7B68]/[0.18] dark:border-white/[0.07]"></div>
+                                <div className="absolute right-[-8px] -top-32 h-[360px] w-[360px] rounded-full border border-[#C77A12]/[0.2] dark:border-[#DFA356]/[0.12]"></div>
+                                <div className="absolute right-10 -top-20 h-[280px] w-[280px] rounded-full border border-[#8A7B68]/[0.18] dark:border-white/[0.07]"></div>
                             </div>
 
                             <div className="relative z-10 w-full max-w-lg mb-8 md:mb-0 text-center md:text-left flex flex-col items-center md:items-start">
-                                <div className="flex items-center gap-2 text-white font-bold uppercase tracking-widest text-[11px] mb-5 bg-white/10 backdrop-blur-sm w-fit px-4 py-2 rounded-full border border-white/10">
-                                    <Clock className="w-3.5 h-3.5" />
+                                <div className="flex items-center gap-2 text-[#965A0A] dark:text-[#DFA356] font-bold tracking-wide text-[13px] mb-3">
+                                    <Clock className="w-4 h-4" />
                                     {t('main-daily-mix')}
                                 </div>
-                                <h1 className="text-4xl sm:text-5xl lg:text-[4rem] font-display font-extrabold text-white mb-5 leading-[1.1] tracking-tight">Cloud Nine <br className="hidden sm:block"/><span className="text-indigo-400">Pastures</span></h1>
-                                <p className="text-slate-300 mb-8 text-[15px] sm:text-[16px] font-medium max-w-md leading-relaxed hidden sm:block">{t('main-mix-desc')}</p>
+                                <h1 className="text-[2.15rem] sm:text-4xl lg:text-[3rem] font-display font-bold text-[#241C16] dark:text-[#F2EFE9] mb-3 leading-[1.08] tracking-[-0.035em]">Cloud Nine Pastures</h1>
+                                <p className="text-[#685744] dark:text-[#B6ADA0] mb-6 text-[14px] sm:text-[16px] font-medium max-w-2xl leading-relaxed">{t('main-mix-desc')}</p>
 
                                 <div className="flex flex-wrap items-center justify-center md:justify-start gap-4 w-full" onClick={(e) => e.stopPropagation()}>
                                     <button
                                         onClick={startMix}
                                         disabled={mixLoading}
-                                        className={`flex-1 sm:flex-none justify-center px-8 py-4 rounded-full font-bold shadow-lg transition-all outline-none flex items-center gap-2 relative overflow-hidden ${isMixActive ? 'bg-white text-indigo-900 shadow-white/20 hover:bg-slate-100' : 'bg-indigo-500 text-white shadow-indigo-500/30 hover:bg-indigo-400 hover:-translate-y-1'}`}
+                                        className={`flex-1 sm:flex-none justify-center px-6 py-3 rounded-xl font-bold shadow-none transition-all outline-none flex items-center gap-2 relative overflow-hidden ${isMixActive ? 'bg-[#DFA356] text-[#11100E] hover:bg-[#E9B36F]' : 'bg-[#241C16] text-[#FBF8F1] hover:bg-[#38291E] dark:bg-[#F2EFE9] dark:text-[#11100E] dark:hover:bg-white hover:-translate-y-0.5'}`}
                                     >
                                         {mixLoading ? (
                                             <Loader2 className="w-5 h-5 animate-spin" />
@@ -605,22 +622,16 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                             </>
                                         )}
                                     </button>
-                                    <button onClick={loadContent} className="flex-1 sm:flex-none bg-white/10 backdrop-blur-md text-white border border-white/10 px-8 py-4 rounded-full font-bold hover:bg-white/20 transition-all outline-none flex items-center gap-2">
-                                        <RefreshCw className="w-4 h-4" />
-                                        Refresh
-                                    </button>
                                 </div>
                             </div>
 
                             {/* Decorative Imagery */}
-                            <div className="relative z-10 hidden md:block">
-                                <div className="w-48 h-48 lg:w-64 lg:h-64 rounded-full bg-gradient-to-tr from-indigo-500 via-purple-500 to-pink-500 p-2 shadow-2xl group-hover:rotate-[15deg] transition-transform duration-700">
-                                    <div className="w-full h-full rounded-full overflow-hidden border-4 border-[#0A0A14]">
-                                        {mixTracks.length > 0 && mixTracks[0].cover ? (
-                                            <img src={mixTracks[0].cover} className="w-full h-full object-cover scale-110 group-hover:scale-100 transition-transform duration-700" />
-                                        ) : (
-                                            <img src="https://images.unsplash.com/photo-1538370965046-79c0d6907d47?auto=format&fit=crop&q=80&w=600&h=600" className="w-full h-full object-cover scale-110 group-hover:scale-100 transition-transform duration-700" />
-                                        )}
+                            <div className="relative z-10 hidden md:flex items-center justify-center mr-2 lg:mr-5">
+                                <div className="absolute w-[280px] h-[280px] rounded-full border border-[#C77A12]/25 dark:border-[#DFA356]/20"></div>
+                                <div className="absolute w-[220px] h-[220px] rounded-full border border-[#8A7B68]/20 dark:border-white/[0.08]"></div>
+                                <div className="relative w-40 h-40 lg:w-48 lg:h-48 rounded-[24px] bg-[#FBF8F1] dark:bg-[#F2EFE9] p-2 shadow-[0_12px_30px_rgba(87,65,35,0.12)] dark:shadow-[0_18px_60px_rgba(0,0,0,0.42)] rotate-2 group-hover:rotate-0 transition-transform duration-700">
+                                    <div className="w-full h-full rounded-[18px] overflow-hidden border border-[#D6CDBD]">
+                                        <img src="assets/cloud-nine-pastures.png" alt="Cloud Nine Pastures — illustrated woolly clouds and Nordic hills" className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-[1.03]" />
                                     </div>
                                 </div>
                             </div>
@@ -629,10 +640,8 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                         {/* Recommended Tracks */}
                         <div>
                             <div className="flex justify-between items-center mb-6 px-1">
-                                <h2 className="text-2xl font-display font-extrabold text-slate-900 dark:text-white tracking-tight">{t('main-for-you')}</h2>
-                                <button onClick={() => { setLoadingTracks(true); loadContent(); }} className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors">
-                                    <RefreshCw className={`w-4 h-4 ${loadingTracks ? 'animate-spin' : ''}`} />
-                                </button>
+                                <h2 className="text-xl font-display font-bold text-slate-900 dark:text-white tracking-tight">{t('main-for-you')}</h2>
+                                <span className="text-sm font-medium text-slate-400 dark:text-[#9E978D]">{recommendedTracks.length} {t('main-items')}</span>
                             </div>
 
                             {loadingTracks ? (
@@ -653,7 +662,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                         const isTrackLiked = likedTracks.has(track.id);
                                         const isTrackPlaying = currentTrack?.id === track.id && isPlaying;
                                         return (
-                                            <motion.div key={track.id} onClick={() => playTrackWithQueue(track, recommendedTracks, idx)} onContextMenu={(e) => { e.preventDefault(); setContextMenu({ isOpen: true, track, position: { x: e.clientX, y: e.clientY } }); }} initial={{ opacity: 0, x: -10, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ delay: idx * 0.03, type: "spring", stiffness: 400, damping: 30 }} whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }} className={`flex items-center justify-between p-2 sm:p-3 rounded-2xl transition-colors group cursor-pointer border ${isTrackPlaying ? 'bg-indigo-50/50 dark:bg-indigo-500/10 border-indigo-100 dark:border-indigo-500/20' : 'border-transparent hover:bg-slate-50 dark:hover:bg-white/5 hover:border-slate-100 dark:hover:border-white/[0.05]'}`}>
+                                            <motion.div key={track.id} onClick={() => playTrackWithQueue(track, recommendedTracks, idx)} onContextMenu={(e) => { e.preventDefault(); setContextMenu({ isOpen: true, track, position: { x: e.clientX, y: e.clientY } }); }} initial={{ opacity: 0, x: -10, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ delay: idx * 0.03, type: "spring", stiffness: 400, damping: 30 }} whileHover={{ x: 4 }} whileTap={{ scale: 0.98 }} className={`flex items-center justify-between p-2 sm:p-3 rounded-[14px] transition-colors group cursor-pointer border ${isTrackPlaying ? 'bg-[#24211D] dark:bg-[#24211D] border-[#332E28]' : 'border-transparent hover:bg-slate-50 dark:hover:bg-[#201D19] hover:border-slate-100 dark:hover:border-[#2D2924]'}`}>
                                                 <div className="flex items-center gap-3 sm:gap-5 min-w-0 pr-4">
                                                     <div className={`font-extrabold w-5 text-right tabular-nums text-[15px] transition-colors hidden sm:block ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-300 dark:text-slate-600 group-hover:text-indigo-500 dark:group-hover:text-indigo-400'}`}>
                                                         {isTrackPlaying ? <div className="flex justify-end gap-0.5 items-end h-3"><div className="w-1 bg-indigo-600 dark:bg-indigo-400 animate-[bounce_1s_infinite] h-full" /><div className="w-1 bg-indigo-600 dark:bg-indigo-400 animate-[bounce_1.2s_infinite_0.1s] h-full" /><div className="w-1 bg-indigo-600 dark:bg-indigo-400 animate-[bounce_0.8s_infinite_0.2s] h-full" /></div> : String(idx + 1).padStart(2, '0')}
@@ -665,7 +674,7 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                                         </div>
                                                     </div>
                                                     <div className="flex flex-col min-w-0">
-                                                        <span className={`font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate ${isTrackPlaying ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'}`}>{track.title}</span>
+                                                        <span className="font-extrabold text-[15px] sm:text-[16px] leading-tight transition-colors mb-0.5 truncate text-slate-800 dark:text-slate-200 group-hover:text-indigo-600 dark:group-hover:text-indigo-400">{track.title}</span>
                                                         <span className="text-slate-500 dark:text-slate-400 font-semibold text-[12px] sm:text-[13px] truncate hover:underline hover:text-indigo-600 dark:hover:text-indigo-400" onClick={(e) => { e.stopPropagation(); openTrackArtist(track); }}>{track.artist || 'Unknown'}</span>
                                                     </div>
                                                 </div>
@@ -755,9 +764,9 @@ export default function MainView({ onMenuClick, onOpenHistory }: MainViewProps) 
                                     {recommendedArtists.map((artist, idx) => (
                                         <motion.div key={artist.id || idx} onClick={() => openArtist(artist)} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: idx * 0.05 }} className="flex flex-col items-center text-center group cursor-pointer p-4 hover:-translate-y-1 transition-transform">
                                             <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden mb-3 shadow-sm dark:shadow-none group-hover:shadow-lg group-hover:shadow-indigo-200 dark:group-hover:shadow-indigo-500/20 transition-all relative border-[3px] border-white dark:border-[#121212]">
-                                                {artist.cover ? <img src={artist.cover} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-gradient-to-br from-indigo-400 to-purple-500" />}
+                                                {(artist.avatar || artist.cover) ? <img src={artist.avatar || artist.cover} className="w-full h-full object-cover" /> : <div className="w-full h-full bg-gradient-to-br from-indigo-400 to-purple-500" />}
                                             </div>
-                                            <h4 className="font-extrabold text-slate-800 dark:text-slate-200 text-[14px] sm:text-[15px] mb-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-1">{artist.title || artist.artist || 'Artist'}</h4>
+                                            <h4 className="font-extrabold text-slate-800 dark:text-slate-200 text-[14px] sm:text-[15px] mb-0.5 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors line-clamp-1">{artist.name || artist.title || artist.artist || 'Artist'}</h4>
                                             <p className="text-[11px] sm:text-[12px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Artist</p>
                                         </motion.div>
                                     ))}

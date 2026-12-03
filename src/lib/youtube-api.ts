@@ -1,4 +1,4 @@
-import type { Track, Artist, Playlist, SearchResult } from '../types';
+import type { Track, Album, Artist, Playlist, SearchResult } from '../types';
 
 export type YouTubeSearchFilter = 'all' | 'videos' | 'channels' | 'playlists' | 'music_songs' | 'music_videos' | 'music_albums' | 'music_playlists' | 'music_artists';
 
@@ -546,7 +546,7 @@ class YouTubeAPI {
         }
     }
 
-    async searchArtists(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchArtists(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Artist>> {
         if (!query.trim()) return { items: [], limit: 0, offset: 0, totalNumberOfItems: 0 };
         try {
             const limit = options.limit || 10;
@@ -557,7 +557,7 @@ class YouTubeAPI {
                 .filter(Boolean) as Artist[];
 
             return {
-                items: items.map(a => ({ id: a.id, title: a.name, cover: a.avatar, artist: a.name } as Track)),
+                items,
                 limit, offset: 0, totalNumberOfItems: items.length,
             };
         } catch (error: any) {
@@ -567,7 +567,7 @@ class YouTubeAPI {
         }
     }
 
-    async searchAlbums(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchAlbums(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Album>> {
         if (!query.trim()) return { items: [], limit: 0, offset: 0, totalNumberOfItems: 0 };
         try {
             const limit = options.limit || 10;
@@ -584,7 +584,7 @@ class YouTubeAPI {
                         title: item.name || item.title || 'YouTube Playlist',
                         cover: item.thumbnailUrl || item.thumbnail || null,
                         artist: uploaderName,
-                    } as Track;
+                    } as Album;
                 });
 
             return { items, limit, offset: 0, totalNumberOfItems: items.length };
@@ -595,7 +595,7 @@ class YouTubeAPI {
         }
     }
 
-    async searchPlaylists(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchPlaylists(query: string, options: { limit?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Album>> {
         return this.searchAlbums(query, options);
     }
 

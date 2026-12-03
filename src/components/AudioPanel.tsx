@@ -102,7 +102,7 @@ export default function AudioPanel({ isOpen, onClose }: AudioPanelProps) {
                         animate={{ y: 0 }}
                         exit={{ y: '100%' }}
                         transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-                        className="fixed bottom-0 left-0 right-0 z-[145] max-h-[85vh] bg-white dark:bg-[#0A0A0A] rounded-t-[2rem] shadow-2xl border-t border-slate-200 dark:border-white/[0.05] overflow-hidden flex flex-col"
+                        className="fixed bottom-0 left-0 right-0 z-[145] max-h-[85dvh] bg-white dark:bg-[#0A0A0A] rounded-t-[2rem] shadow-2xl border-t border-slate-200 dark:border-white/[0.05] overflow-hidden flex flex-col pb-[env(safe-area-inset-bottom)]"
                     >
                         {/* Handle */}
                         <div className="flex justify-center pt-3 pb-1">

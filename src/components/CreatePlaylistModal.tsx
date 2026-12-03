@@ -55,7 +55,7 @@ export default function CreatePlaylistModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-[200] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4"
           onClick={() => setIsCreatePlaylistOpen(false)}
         >
           <motion.div
@@ -63,7 +63,7 @@ export default function CreatePlaylistModal() {
              animate={{ scale: 1, opacity: 1, y: 0 }}
              exit={{ scale: 0.95, opacity: 0, y: 20 }}
              onClick={e => e.stopPropagation()}
-             className="bg-white dark:bg-[#1A1A1A] rounded-[2.5rem] shadow-2xl dark:shadow-none overflow-hidden w-full max-w-md p-8 relative border border-transparent dark:border-white/[0.05]"
+             className="relative max-h-[calc(100dvh-1.5rem)] w-full max-w-md overflow-y-auto rounded-[2rem] border border-transparent bg-white p-5 shadow-2xl dark:border-white/[0.05] dark:bg-[#1A1A1A] dark:shadow-none sm:rounded-[2.5rem] sm:p-8"
           >
             <button 
                onClick={() => setIsCreatePlaylistOpen(false)}
@@ -72,7 +72,7 @@ export default function CreatePlaylistModal() {
                <X className="w-6 h-6" />
             </button>
             
-            <h2 className="text-3xl font-display font-black text-slate-900 dark:text-white mb-8 tracking-tight">{t('create-playlist-title')}</h2>
+            <h2 className="mb-6 pr-12 text-[clamp(1.5rem,7vw,1.875rem)] font-display font-black tracking-tight text-slate-900 dark:text-white sm:mb-8">{t('create-playlist-title')}</h2>
             
             <div className="flex items-center gap-6 mb-8">
                <div 

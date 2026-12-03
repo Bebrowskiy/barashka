@@ -218,8 +218,8 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
     };
 
     return (
-        <div className="flex-1 min-h-0 bg-slate-50 dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
-            <div className="sticky top-0 z-20 bg-slate-50/90 dark:bg-[#000000]/80 backdrop-blur-xl flex flex-col pt-5 sm:pt-8 px-4 sm:px-10 gap-4 sm:gap-6">
+        <div className="settings-screen flex-1 min-h-0 bg-slate-50 dark:bg-[#1A1815] rounded-2xl sm:rounded-[20px] shadow-sm dark:shadow-none border border-slate-100 dark:border-[#2D2924] overflow-y-auto relative hide-scrollbar pb-32">
+            <div className="sticky top-0 z-20 bg-slate-50/90 dark:bg-[#1A1815]/95 backdrop-blur-xl flex flex-col pt-5 sm:pt-8 px-4 sm:px-10 gap-4 sm:gap-6">
                 <div className="flex items-center gap-4">
                     <button onClick={onMenuClick} className="lg:hidden p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-white/5 rounded-full transition-colors flex-shrink-0 focus:outline-none">
                         <Menu className="w-6 h-6" />
@@ -245,7 +245,7 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
                         <button
                             key={tab}
                             onClick={() => setActiveTab(tab)}
-                            className={`pb-4 text-[15px] font-bold whitespace-nowrap transition-all border-b-2 ${activeTab === tab ? 'text-indigo-600 dark:text-indigo-400 border-indigo-600 dark:border-indigo-400' : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-800 dark:hover:text-slate-200'}`}
+                            className={`pb-4 text-[15px] font-bold whitespace-nowrap transition-all border-b-2 ${activeTab === tab ? 'text-[#2A2018] border-[#C77A12] dark:text-indigo-400 dark:border-indigo-400' : 'text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-800 dark:hover:text-slate-200'}`}
                         >
                             {t(`settings-tab-${tab.toLowerCase()}`)}
                         </button>
@@ -268,7 +268,7 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
                                         <p className="text-[13px] text-slate-500 dark:text-slate-400">{t('settings-theme-desc')}</p>
                                     </div>
                                 </div>
-                                <div className="flex bg-slate-100 dark:bg-[#000000]/40 border border-transparent dark:border-white/5 p-1 rounded-[1rem] w-full sm:w-auto min-w-[240px]">
+                <div className="flex min-w-0 bg-slate-100 dark:bg-[#000000]/40 border border-transparent dark:border-white/5 p-1 rounded-[1rem] w-full sm:w-auto sm:min-w-[240px]">
                                     {['Light', 'Dark', 'System'].map((t) => (
                                         <button
                                             key={t}
@@ -690,7 +690,7 @@ export default function SettingsView({ onMenuClick, onSyncOpen, onOpenProfile }:
                                         <p className="text-[13px] text-slate-500 dark:text-slate-400">Choose interface language</p>
                                     </div>
                                 </div>
-                                <div className="flex bg-slate-100 dark:bg-[#000000]/40 border border-transparent dark:border-white/5 p-1 rounded-[1rem] w-full sm:w-auto min-w-[200px]">
+                                <div className="flex min-w-0 bg-slate-100 dark:bg-[#000000]/40 border border-transparent dark:border-white/5 p-1 rounded-[1rem] w-full sm:w-auto sm:min-w-[200px]">
                                     {LANGUAGES.map((l) => (
                                         <button
                                             key={l.value}

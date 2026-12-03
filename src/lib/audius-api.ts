@@ -530,8 +530,9 @@ export class AudiusAPI {
     try {
       const [artistData, tracksData] = await Promise.all([
         this.fetchJSON(`/users/${cleanId}`, {}, { signal: _options.signal }),
-        this.fetchJSON(`/users/${cleanId}/tracks`, { limit: '20' }, { signal: _options.signal })
+        this.fetchJSON(`/users/${cleanId}/tracks`, { limit: '20' }, { signal: _options.signal }),
       ]);
+      const playlistsData = await this.fetchJSON(`/users/${cleanId}/playlists`, { limit: '20' }, { signal: _options.signal }).catch(() => ({ data: [] }));
 
       if (artistData.data) {
         const artist = this.transformArtist(artistData.data);
@@ -539,7 +540,7 @@ export class AudiusAPI {
         
         const result = {
           artist,
-          albums: [] as Album[], // Audius API v1 doesn't have a direct albums endpoint per user in this format, can be extended if needed
+          albums: Array.isArray(playlistsData.data) ? playlistsData.data.map((item: any) => this.transformAlbum(item)) : [],
           tracks,
         };
         this.setCache(cacheKey, result);
@@ -554,10 +555,10 @@ export class AudiusAPI {
   /**
    * Fetches album/playlist by ID
    */
-  public async getAlbum(id: string, _options: { signal?: AbortSignal } = {}): Promise<{ album: Album; tracks: Track[] }> {
+  public async getAlbum(id: string, _options: { signal?: AbortSignal } = {}): Promise<{ album: Album; tracks: Track[]; nextPage?: string }> {
     const cleanId = id.replace(/^a:/, '');
     const cacheKey = `album:${cleanId}`;
-    const cached = this.getCached(cacheKey) as { album: Album; tracks: Track[] } | null;
+    const cached = this.getCached(cacheKey) as { album: Album; tracks: Track[]; nextPage?: string } | null;
     if (cached) return cached;
 
     try {
@@ -565,9 +566,22 @@ export class AudiusAPI {
       const raw = Array.isArray(data.data) ? data.data[0] : data.data;
       if (raw) {
         const album = this.transformAlbum(raw);
-        const tracks = Array.isArray(raw.tracks) ? raw.tracks.map((t: any) => this.transformTrack(t)) : [];
-        
-        const result = { album, tracks };
+        let tracks = Array.isArray(raw.tracks) ? raw.tracks.map((t: any) => this.transformTrack(t)) : [];
+        let nextPage: string | undefined;
+        if (!tracks.length || tracks.length < Number(album.trackCount || 0)) {
+          try {
+            const firstPage = await this.getPlaylistNextPage(`a:${cleanId}`, '0', { signal: _options.signal });
+            if (firstPage.tracks.length) {
+              tracks = firstPage.tracks;
+              nextPage = firstPage.nextPage;
+            }
+          } catch {
+            if (tracks.length < Number(album.trackCount || 0)) nextPage = String(tracks.length);
+          }
+        }
+        if (!tracks.length && Number(album.trackCount || 0) > 0) throw new Error('Audius playlist metadata loaded, but its track list is unavailable.');
+        if (!nextPage && tracks.length < Number(album.trackCount || 0)) nextPage = String(tracks.length);
+        const result = { album, tracks, nextPage };
         this.setCache(cacheKey, result);
         return result;
       }
@@ -575,6 +589,22 @@ export class AudiusAPI {
       console.warn(`Audius getAlbum(${cleanId}) failed:`, err);
     }
     throw new Error(`Album not found: ${cleanId}`);
+  }
+
+  /** Loads another page of tracks for a remote Audius playlist. */
+  public async getPlaylistNextPage(id: string, nextPage: string, options: { signal?: AbortSignal } = {}): Promise<{ tracks: Track[]; nextPage?: string }> {
+    const playlistId = id.replace(/^a:/, '');
+    const offset = Number.parseInt(nextPage, 10);
+    if (!Number.isFinite(offset) || offset < 0) throw new Error('Invalid Audius playlist page.');
+
+    const limit = 100;
+    const response = await this.fetchJSON(`/playlists/${playlistId}/tracks`, {
+      offset: String(offset),
+      limit: String(limit),
+    }, { signal: options.signal });
+    const items = Array.isArray(response.data) ? response.data : [];
+    const tracks = items.map((item: any) => this.transformTrack(item));
+    return { tracks, nextPage: items.length === limit ? String(offset + items.length) : undefined };
   }
 
   /**

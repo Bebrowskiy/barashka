@@ -116,10 +116,10 @@ class JamendoAPI {
         return result;
     }
 
-    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Artist>> {
         const limit = options.limit || 20;
         const cacheKey = `search:artists:${query}:${limit}`;
-        const cached = this.getCached(cacheKey) as SearchResult | null;
+        const cached = this.getCached(cacheKey) as SearchResult<Artist> | null;
         if (cached) return cached;
 
         const data = await this.fetchJSON('/artists/', {
@@ -131,13 +131,12 @@ class JamendoAPI {
 
         const items = (data.results || []).map((a: any) => ({
             id: `j:${a.id}`,
-            title: a.name || 'Unknown',
-            artist: a.name,
-            duration: 0,
-            cover: a.image || undefined,
+            name: a.name || 'Unknown',
+            avatar: a.image || undefined,
+            bio: a.description || undefined,
         }));
 
-        const result: SearchResult = {
+        const result: SearchResult<Artist> = {
             items,
             limit,
             offset: options.offset || 0,
@@ -148,10 +147,10 @@ class JamendoAPI {
         return result;
     }
 
-    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Album>> {
         const limit = options.limit || 20;
         const cacheKey = `search:albums:${query}:${limit}`;
-        const cached = this.getCached(cacheKey) as SearchResult | null;
+        const cached = this.getCached(cacheKey) as SearchResult<Album> | null;
         if (cached) return cached;
 
         const data = await this.fetchJSON('/albums/', {
@@ -165,11 +164,10 @@ class JamendoAPI {
             id: `j:${a.id}`,
             title: a.name || 'Unknown',
             artist: a.artist_name || '',
-            duration: 0,
             cover: a.image || undefined,
         }));
 
-        const result: SearchResult = {
+        const result: SearchResult<Album> = {
             items,
             limit,
             offset: options.offset || 0,

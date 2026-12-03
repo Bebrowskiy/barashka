@@ -122,6 +122,125 @@ class MusicDatabase {
         });
     }
 
+    async syncCollections(data: {
+        likedTracks: Track[];
+        likedAlbums: Album[];
+        likedArtists: Artist[];
+        playlists: Playlist[];
+        history: Track[];
+    }, mode: 'merge' | 'replace'): Promise<{
+        tracks: number; albums: number; artists: number; playlists: number; playlistTracks: number; history: number; skipped: number;
+    }> {
+        const db = await openDB();
+        const names = ['favorites_tracks', 'favorites_albums', 'favorites_artists', 'user_playlists', 'history_tracks'];
+        const tx = db.transaction(names, 'readwrite');
+        const stores = names.map(name => tx.objectStore(name));
+        const counts = { tracks: 0, albums: 0, artists: 0, playlists: 0, playlistTracks: 0, history: 0, skipped: 0 };
+
+        if (mode === 'replace') {
+            stores.forEach(store => store.clear());
+            const addWithTimestamp = <T extends { id?: string }>(store: IDBObjectStore, items: T[]) => items.forEach(item => store.put(item));
+            addWithTimestamp(stores[0], data.likedTracks);
+            addWithTimestamp(stores[1], data.likedAlbums);
+            addWithTimestamp(stores[2], data.likedArtists);
+            addWithTimestamp(stores[3], data.playlists);
+            const usedTimestamps = new Set<number>();
+            const history = data.history.map((track, index) => {
+                const item = track as Track & { timestamp?: number; play_count?: number };
+                let timestamp = Number(item.timestamp) || Date.now() + index;
+                while (usedTimestamps.has(timestamp)) timestamp++;
+                usedTimestamps.add(timestamp);
+                return { ...item, timestamp, play_count: Math.max(1, Number(item.play_count) || 1) };
+            });
+            history.forEach(track => stores[4].put(track));
+            counts.tracks = data.likedTracks.length;
+            counts.albums = data.likedAlbums.length;
+            counts.artists = data.likedArtists.length;
+            counts.playlists = data.playlists.length;
+            counts.playlistTracks = data.playlists.reduce((sum, playlist) => sum + (playlist.tracks?.length || 0), 0);
+            counts.history = history.length;
+        } else {
+            const requests = stores.map(store => store.getAll());
+            let ready = 0;
+            const existing: unknown[][] = Array.from({ length: requests.length }, () => []);
+            requests.forEach((request, index) => {
+                request.onsuccess = () => {
+                    existing[index] = request.result || [];
+                    ready++;
+                    if (ready !== requests.length) return;
+
+                    const mergeFavorites = <T extends { id: string }>(store: IDBObjectStore, current: T[], incoming: T[], key: 'tracks' | 'albums' | 'artists') => {
+                        const ids = new Set(current.map(item => item.id));
+                        incoming.forEach(item => {
+                            if (ids.has(item.id)) { counts.skipped++; return; }
+                            ids.add(item.id);
+                            store.put(item);
+                            counts[key]++;
+                        });
+                    };
+                    mergeFavorites(stores[0], existing[0] as Track[], data.likedTracks, 'tracks');
+                    mergeFavorites(stores[1], existing[1] as Album[], data.likedAlbums, 'albums');
+                    mergeFavorites(stores[2], existing[2] as Artist[], data.likedArtists, 'artists');
+
+                    const playlists = existing[3] as Playlist[];
+                    const playlistById = new Map(playlists.map(playlist => [playlist.id, playlist]));
+                    data.playlists.forEach(incoming => {
+                        const current = playlistById.get(incoming.id);
+                        if (!current) {
+                            stores[3].put({ ...incoming, createdAt: incoming.createdAt || new Date().toISOString() });
+                            playlistById.set(incoming.id, incoming);
+                            counts.playlists++;
+                            counts.playlistTracks += incoming.tracks?.length || 0;
+                            return;
+                        }
+                        const tracks = [...(current.tracks || [])];
+                        const trackIds = new Set(tracks.map(track => track.id));
+                        (incoming.tracks || []).forEach(track => {
+                            if (trackIds.has(track.id)) return;
+                            trackIds.add(track.id); tracks.push(track); counts.playlistTracks++;
+                        });
+                        if (tracks.length !== (current.tracks || []).length) {
+                            stores[3].put({ ...current, tracks, trackCount: tracks.length });
+                        } else counts.skipped++;
+                    });
+
+                    const currentHistory = existing[4] as (Track & { timestamp?: number; play_count?: number })[];
+                    const historyById = new Map(currentHistory.map(item => [item.id, item]));
+                    const usedTimestamps = new Set(currentHistory.map(item => Number(item.timestamp)).filter(Number.isFinite));
+                    data.history.forEach((incomingTrack, index) => {
+                        const incoming = incomingTrack as Track & { timestamp?: number; play_count?: number };
+                        const current = historyById.get(incoming.id);
+                        if (!current) {
+                            let timestamp = Number(incoming.timestamp) || Date.now() + index;
+                            while (usedTimestamps.has(timestamp)) timestamp++;
+                            usedTimestamps.add(timestamp);
+                            const item = { ...incoming, timestamp, play_count: Math.max(1, Number(incoming.play_count) || 1) };
+                            stores[4].put(item); historyById.set(item.id, item); counts.history++; return;
+                        }
+                        const timestamp = Math.max(Number(current.timestamp) || 0, Number(incoming.timestamp) || 0);
+                        const play_count = Math.max(Number(current.play_count) || 1, Number(incoming.play_count) || 1);
+                        if (timestamp > (Number(current.timestamp) || 0) || play_count > (Number(current.play_count) || 1)) {
+                            const oldTimestamp = Number(current.timestamp);
+                            if (Number.isFinite(oldTimestamp)) { stores[4].delete(oldTimestamp); usedTimestamps.delete(oldTimestamp); }
+                            let safeTimestamp = timestamp;
+                            while (usedTimestamps.has(safeTimestamp)) safeTimestamp++;
+                            usedTimestamps.add(safeTimestamp);
+                            const item = { ...current, ...incoming, timestamp: safeTimestamp, play_count };
+                            stores[4].put(item); historyById.set(item.id, item); counts.history++;
+                        } else counts.skipped++;
+                    });
+                };
+                request.onerror = () => tx.abort();
+            });
+        }
+
+        return new Promise((resolve, reject) => {
+            tx.oncomplete = () => { db.close(); resolve(counts); };
+            tx.onerror = () => { db.close(); reject(tx.error); };
+            tx.onabort = () => { db.close(); reject(tx.error || new Error('Library sync transaction was cancelled')); };
+        });
+    }
+
     async clearHistory(): Promise<void> {
         const db = await openDB();
         const tx = db.transaction('history_tracks', 'readwrite');

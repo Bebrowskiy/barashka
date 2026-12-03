@@ -38,7 +38,7 @@
     "pwa"
   ],
   "author": "Bebrowskiy",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/Bebrowskiy/barashka/issues"
   },
@@ -53,6 +53,7 @@
     "@tailwindcss/vite": "^4.1.14",
     "@tauri-apps/api": "2.11.1",
     "@vitejs/plugin-react": "^5.0.4",
+    "@zxing/browser": "^0.2.1",
     "dotenv": "^17.2.3",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",

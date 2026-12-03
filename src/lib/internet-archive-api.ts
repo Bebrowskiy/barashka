@@ -132,24 +132,21 @@ class InternetArchiveAPI {
         };
     }
 
-    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
+    async searchArtists(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Artist>> {
         // Archive doesn't have dedicated artist entities — search for albums by creator
         const limit = options.limit || 20;
         const results = await this.search(query, limit);
 
         // Deduplicate by creator
         const seen = new Set<string>();
-        const items: Track[] = [];
+        const items: Artist[] = [];
         for (const item of results) {
             const creator = item.creator || 'Unknown Artist';
             if (seen.has(creator)) continue;
             seen.add(creator);
             items.push({
                 id: `ia:${item.identifier}`,
-                title: creator,
-                artist: creator,
-                duration: 0,
-                cover: undefined,
+                name: creator,
             });
             if (items.length >= limit) break;
         }
@@ -162,9 +159,16 @@ class InternetArchiveAPI {
         };
     }
 
-    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult> {
-        // Albums on Archive are just items — same as tracks search
-        return this.searchTracks(query, options);
+    async searchAlbums(query: string, options: { limit?: number; offset?: number; signal?: AbortSignal } = {}): Promise<SearchResult<Album>> {
+        const tracks = await this.searchTracks(query, options);
+        const items: Album[] = tracks.items.map(track => ({
+            id: track.id,
+            title: track.title,
+            artist: track.artist,
+            cover: track.cover,
+            trackCount: 1,
+        }));
+        return { items, limit: tracks.limit, offset: tracks.offset, totalNumberOfItems: tracks.totalNumberOfItems };
     }
 
     async getTrack(id: string): Promise<Track> {

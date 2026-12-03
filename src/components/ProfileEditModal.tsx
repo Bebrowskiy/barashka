@@ -104,9 +104,9 @@ export default function ProfileEditModal({ isOpen, onClose, onSaved }: ProfileEd
     const initials = (profile.nickname || 'B').charAt(0).toUpperCase();
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative bg-white dark:bg-[#121212] rounded-3xl shadow-2xl border border-slate-200 dark:border-white/10 w-full max-w-md max-h-[90vh] overflow-hidden flex flex-col">
+            <div className="relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-[#121212]">
                 <div className="p-6 border-b border-slate-100 dark:border-white/5 flex-shrink-0">
                     <div className="flex items-center justify-between">
                         <h2 className="text-xl font-bold text-slate-900 dark:text-white">Edit Profile</h2>

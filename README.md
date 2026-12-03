@@ -1,12 +1,12 @@
 <p align="center">
-   <img src="app-icon.png" width="200" alt="Barashka icon">
+  <img src="app-icon.png" width="160" alt="Barashka icon">
 </p>
 
 # Barashka Music Player
 
-> A minimalist music player for your collection. Streaming, local files, and downloads.
+> A personal music player for streaming, local files, playlists, and audio tools.
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](license)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](license)
 [![Node.js](https://img.shields.io/badge/node-%3E%3D18.x-green.svg)](https://nodejs.org/)
 [![Tauri](https://img.shields.io/badge/Tauri-2.x-blue.svg)](https://tauri.app/)
 [![Capacitor](https://img.shields.io/badge/Capacitor-8.x-blue.svg)](https://capacitorjs.com/)
@@ -16,277 +16,220 @@
 
 ## About
 
-Barashka is a music player built with React 19, TypeScript, Tailwind CSS 4, and Vite. It combines local file playback with streaming from multiple providers. Works across web, desktop (Tauri), and mobile (Capacitor).
+Barashka is a music player built with React 19, TypeScript, Tailwind CSS 4, and Vite. It brings streaming catalogs and a local music library together in one app. The project can run in a web browser, as a Tauri desktop app, and as a Capacitor mobile app.
 
----
+## Download
+
+**[Get the latest release and ready-to-install builds](https://github.com/Bebrowskiy/barashka/releases)**
+
+Release assets include Windows installers (`.msi` and `.exe`), Linux packages (`.deb` and `.AppImage`), macOS disk images (`.dmg`), an Android APK, a web archive, and an iOS Simulator app. The Android debug APK is included in each release; a separately signed Android release APK is included when release signing is configured. The iOS app archive is for the Simulator and cannot be installed directly on a physical iPhone.
 
 ## Features
 
-### Audio Playback
+### Music and playback
 
-- Multiple formats: MP3, FLAC, WAV, OGG, M4A, AAC, WMA, Opus
-- Hi-Res audio quality support
-- Crossfade with 5 configurable curves (linear, logarithmic, exponential, sine, cosine)
-- ReplayGain volume normalization (track and album modes)
-- Configurable equalizer (3 to 32 bands)
-- Multiple audio visualizers
-- Playback speed control with pitch preservation
-- Mono audio and exponential volume options
-- Sleep timer
+- Search and play music from YouTube Music, Audius, Jamendo, and the Internet Archive.
+- Search across several enabled providers at once, or choose a preferred provider.
+- Play audio files from your device and manage local tracks in the library.
+- Browse tracks, albums, artists, playlists, recommendations, and listening history.
+- Queue controls, shuffle, repeat, playback speed, seek, volume, and fullscreen player.
+- Lyrics view, audio visualizers, and track information.
+- Audio settings include equalizer, ReplayGain, crossfade, and other playback enhancements.
+- Sleep timer.
 
-### Streaming Providers
+YouTube playback uses the official embedded player. Barashka does not download YouTube tracks; use YouTube's official offline features for those.
 
-- **YouTube** — Track streaming via Piped API
-- **Jamendo** — Free music catalog (requires client ID)
-- **Internet Archive** — Public domain and Creative Commons audio
+### Library and downloads
 
-### Library Management
+- Create and manage playlists; import and export CSV, M3U, XSPF, JSPF, and JSON playlists.
+- Save tracks, albums, and artists; keep a listening history.
+- Import local files and track lists, and organize local music.
+- Download eligible non-YouTube streams and convert audio with FFmpeg WebAssembly. Available source streams, output formats, and metadata depend on the provider and browser support.
+- Edit local track metadata and block tracks or artists.
+- Share tracks and sync selected library data between devices using an encoded export/QR code.
 
-- User playlists with full CRUD
-- Playlist import/export (CSV, M3U, XSPF, JSPF, JSON)
-- Favorites for tracks, albums, and artists
-- Listening history
-- Local file import (drag & drop)
-- Content blocking (tracks, artists)
-- Profile customization (nickname, avatar, bio, accent color)
+### Integrations and personalization
 
-### Downloads
-
-- Download tracks with format conversion (MP3, FLAC, WAV, OGG, AAC)
-- ID3 and Vorbis metadata tags (title, artist, album, cover art)
-- Powered by FFmpeg (WebAssembly)
-
-### Scrobbling
-
-- Last.fm
-- ListenBrainz
-- Libre.fm
-- Maloja (self-hosted)
-
-### Lyrics
-
-- LRCLib (synced and plain lyrics)
-- Genius (annotations)
-
-### User Interface
-
-- Minimalist, responsive design
-- Light, dark, and system themes
-- Fullscreen player with lyrics
-- Context menus with queue management
-- Keyboard shortcuts
-- i18n (English, Russian)
-- Accent color extraction from album art
-
-### Sync
-
-- Cross-device sync via QR code / base64 export
-- Syncs favorites, playlists, and history
-
-### Desktop App (Tauri)
-
-- Windows, macOS, Linux
-- Discord Rich Presence
-
-### Mobile App (Capacitor)
-
-- Android and iOS
-- Background playback, media controls
+- Scrobble listening activity to Last.fm, ListenBrainz, Libre.fm, or a self-hosted Maloja server.
+- Find lyrics through LRCLib and view Genius annotations where available.
+- Configure Jamendo and Audius provider settings in the app.
+- Choose light, dark, or system theme; adjust interface, playback, download, and provider settings.
+- English and Russian interface translations.
+- Desktop Discord Rich Presence.
+- Android and iOS builds use Capacitor; background playback and system media controls depend on platform capabilities.
 
 ---
 
 ## Screenshots
 
-![Light Theme](screenshots/lightTheme.png)
-![Dark Theme](screenshots/darkTheme.png)
-![Profile Page](screenshots/profile.png)
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Light theme</strong><br>
+      <img src="screenshots/lightTheme.png" alt="Barashka home screen in the light theme" width="100%">
+    </td>
+    <td align="center" width="50%">
+      <strong>Dark theme</strong><br>
+      <img src="screenshots/darkTheme.png" alt="Barashka home screen in the dark theme" width="100%">
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <strong>Fullscreen player</strong><br>
+      <img src="screenshots/fullScreenPlayer.png" alt="Barashka fullscreen music player" width="100%">
+    </td>
+    <td align="center" width="50%">
+      <strong>Lyrics</strong><br>
+      <img src="screenshots/Lyrics.png" alt="Lyrics displayed in the Barashka fullscreen player" width="100%">
+    </td>
+  </tr>
+</table>
 
 ---
 
-## Quick Start
+## Getting started
 
-### Prerequisites
+### Requirements
 
-- **Node.js** >= 18.0.0
-- **npm** >= 9.0.0
+- Node.js 18 or newer
+- npm 9 or newer
 
-### Install
+### Install and run
 
 ```bash
 git clone https://github.com/Bebrowskiy/barashka.git
 cd barashka
 npm install
+npm run dev
 ```
 
-### Development
+Vite starts the development app at `http://localhost:3000`.
+
+No environment file is required for the standard web setup. The development server uses port `3000`.
+
+### Build and checks
 
 ```bash
-npm run dev
-# App available at http://localhost:3000
+npm run build       # Web production build
+npm run lint        # ESLint and TypeScript checks
+npm test            # Test suite
 ```
 
-### Production Build
+To preview the production build locally:
 
 ```bash
 npm run build
+npm run preview
+```
 
-# Desktop app (Tauri)
+### Desktop and mobile
+
+```bash
+# Tauri desktop development and build
+npm run tauri:dev
 npm run tauri:build
 
-# Mobile apps (Capacitor)
+# Capacitor native projects
 npm run cap:sync
-npm run cap:android   # or cap:ios
+npm run cap:android
+npm run cap:ios
 ```
 
-### Create a GitHub release
+Native builds require the platform toolchains: Rust and the relevant Tauri prerequisites for desktop, Android Studio/Android SDK for Android, and Xcode for iOS.
 
-Releases are built automatically when a version tag such as `v1.2.0` or `v1.2.0-beta.1` is pushed. The release workflow checks the source, then attaches the web archive, Windows installers, Linux packages, macOS DMGs for Apple Silicon and Intel, an installable Android debug APK, and an iOS Simulator app. The iOS archive is for the Simulator; installing on a physical iPhone requires Apple signing and provisioning credentials.
+### Releases
 
-On Windows, start the interactive release helper from a clean, up-to-date branch:
+Pushing a version tag in the form `v*` starts the GitHub Actions release workflow. The tag version must match `package.json`. The workflow runs lint and tests, then builds web and desktop packages, an Android APK, and an iOS Simulator app. A signed Android release APK is also produced when the Android signing secrets are configured. The iOS artifact targets the Simulator; a physical-device release needs Apple signing and provisioning. Desktop packages are currently unsigned.
 
-```powershell
-npm run release
-```
-
-It offers patch/minor/major bumps, alpha/beta/rc previews, promotion to a stable release, and a custom version. It runs lint, tests, and the web build by default, updates the application, Tauri, and Cargo versions together, then asks before committing, tagging, and pushing. GitHub Actions builds the platform downloads and publishes them only after all required builds succeed. The tag must match the version in `package.json`.
-
-The Android APK named `Barashka-android-debug.apk` is signed with the temporary debug key from the build runner. It can be installed directly, but a later build may require uninstalling it before installing an update. For a stable Android release APK, create a private release keystore and add these repository Actions secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`. For example, from PowerShell:
-
-```powershell
-keytool -genkeypair -v -keystore barashka-release.jks -storetype JKS -alias barashka -keyalg RSA -keysize 4096 -validity 10000
-$env:BARASHKA_KEYSTORE_BASE64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes('.\barashka-release.jks'))
-Set-Clipboard $env:BARASHKA_KEYSTORE_BASE64
-```
-
-Add the copied value as `ANDROID_KEYSTORE_BASE64`, plus the passwords and alias you chose, under **Settings → Secrets and variables → Actions** in the GitHub repository. The key stays in GitHub Secrets and is never added to the repository; the workflow then attaches `Barashka-android-release.apk` as well. Keep a safe backup of that keystore because Android updates must use the same signing key.
-
-Windows and macOS desktop packages are currently unsigned, so those operating systems may show their standard first-launch security prompt. Signing certificates can be added later without changing how version tags trigger the release.
+On Windows, `npm run release` starts the interactive versioning helper. It updates app and native version files and, after confirmation, commits, tags, and pushes the release.
 
 ---
 
-## Project Structure
+## Project structure
 
-```
+```text
 barashka/
-├── src/                        # React application
-│   ├── App.tsx                 # Root component
-│   ├── main.tsx                # Entry point
-│   ├── types.ts                # TypeScript types
-│   ├── context/                # React contexts
-│   │   └── PlayerContext.tsx    # Global player state
-│   ├── components/             # UI components
-│   │   ├── MainView.tsx        # Home / search
-│   │   ├── Sidebar.tsx         # Navigation sidebar
-│   │   ├── Player.tsx          # Bottom player bar
-│   │   ├── FullscreenPlayer.tsx
-│   │   ├── Visualizer.tsx      # Audio visualizer
-│   │   ├── LibraryView.tsx     # Library (playlists, favorites)
-│   │   ├── PlaylistView.tsx    # Playlist detail
-│   │   ├── ArtistView.tsx      # Artist page
-│   │   ├── LocalFilesView.tsx  # Local file management
-│   │   ├── HistoryView.tsx     # Listening history
-│   │   ├── SettingsView.tsx    # Settings
-│   │   ├── AudioPanel.tsx      # Audio effects panel
-│   │   ├── ContextMenu.tsx     # Right-click menu
-│   │   └── ...
-│   └── lib/                    # Utilities & services
-│       ├── audio-engine.ts     # Playback engine
-│       ├── equalizer.ts        # Configurable equalizer
-│       ├── crossfade.ts        # Crossfade manager
-│       ├── music-api.ts        # Unified music API client
-│       ├── youtube-api.ts      # YouTube provider (Piped)
-│       ├── jamendo-api.ts      # Jamendo provider
-│       ├── internet-archive-api.ts  # Internet Archive provider
-│       ├── deezer-api.ts       # Deezer artist enrichment
-│       ├── download-service.ts # Track download + conversion
-│       ├── ffmpeg-service.ts   # FFmpeg WebAssembly
-│       ├── sleep-timer.ts      # Sleep timer
-│       ├── share-service.ts    # Track sharing
-│       ├── db.ts               # IndexedDB CRUD
-│       ├── scrobbler.ts        # Scrobbling router
-│       ├── lastfm-scrobbler.ts
-│       ├── listenbrainz-scrobbler.ts
-│       ├── librefm-scrobbler.ts
-│       ├── maloja-scrobbler.ts
-│       ├── lyrics-api.ts       # LRCLib lyrics
-│       ├── genius-api.ts       # Genius annotations
-│       ├── local-files.ts      # Local file import
-│       ├── playlist-io.ts      # Import/export
-│       ├── sync.ts             # Cross-device sync
-│       ├── waveform.ts         # Waveform generation
-│       ├── vibrant-color.ts    # Accent color extraction
-│       ├── discord-rpc.ts      # Discord Rich Presence
-│       ├── keyboard-shortcuts.ts
-│       ├── i18n.tsx            # Translations
-│       ├── storage.ts          # LocalStorage settings
-│       └── ...
-├── public/                     # Static assets
-├── src-tauri/                  # Tauri desktop app (Rust)
-├── android/                    # Capacitor Android project
-├── ios/                        # Capacitor iOS project
-├── screenshots/                # App screenshots
-├── index.html                  # HTML entry point
-├── vite.config.ts              # Vite configuration
-├── tsconfig.json               # TypeScript configuration
-├── vitest.config.ts            # Test configuration
-├── capacitor.config.json       # Capacitor configuration
+├── src/
+│   ├── App.tsx                  # App shell and view routing
+│   ├── main.tsx                 # React entry point
+│   ├── types.ts                 # Shared TypeScript types
+│   ├── context/                 # Shared player state
+│   ├── components/              # Screens and interface components
+│   └── lib/                     # Playback, providers, storage, and services
+├── public/                      # Static assets and web app files
+├── src-tauri/                   # Tauri desktop application
+├── android/                     # Capacitor Android project
+├── ios/                         # Capacitor iOS project
+├── screenshots/                 # README screenshots
+├── scripts/                     # Release and version scripts
+├── .github/workflows/           # CI and release workflows
+├── index.html
+├── vite.config.ts
+├── vitest.config.ts
+├── capacitor.config.json
 └── package.json
 ```
 
----
+### Core modules
 
-## Technology Stack
-
-| Technology | Purpose |
+| Module | Responsibility |
 | --- | --- |
-| React 19 | UI framework |
-| TypeScript 5.8 | Type safety |
-| Tailwind CSS 4 | Styling |
-| Vite 6 | Build tool |
-| Motion (Framer Motion) | Animations |
-| Lucide React | Icons |
-| IndexedDB | Local storage |
-| FFmpeg (WASM) | Audio conversion |
-| Tauri 2.x | Desktop app (Rust) |
-| Capacitor 8.x | Mobile app |
+| `src/components/` | Home, library, player, settings, profile, and related UI |
+| `src/context/PlayerContext.tsx` | Shared playback state and player actions |
+| `src/lib/audio-engine.ts` | Audio playback and processing |
+| `src/lib/music-api.ts` | Music provider routing and search |
+| `src/lib/db.ts` | IndexedDB library data |
+| `src/lib/storage.ts` | User preferences and settings |
+| `src/lib/playlist-io.ts` | Playlist import and export |
+| `src/lib/sync.ts` | Encoded library sync data |
+| `src/lib/download-service.ts` | Eligible stream downloads |
+| `src/lib/ffmpeg-service.ts` | Browser-based audio conversion and metadata |
 
----
+## Keyboard shortcuts
 
-## Keyboard Shortcuts
+Shortcuts are ignored while typing in an input, textarea, or editable field.
 
 | Action | Shortcut |
 | --- | --- |
-| Play/Pause | `Space` |
-| Next Track | `Ctrl/Cmd + N` |
-| Previous Track | `Ctrl/Cmd + P` |
-| Seek Forward 5s | `->` |
-| Seek Forward 10s | `Shift + ->` |
-| Seek Backward 5s | `<-` |
-| Seek Backward 10s | `Shift + <-` |
-| Volume Up | `Up` |
-| Volume Down | `Down` |
-| Toggle Mute | `M` |
-| Toggle Shuffle | `S` |
-| Toggle Repeat | `R` |
-| Toggle Fullscreen | `F` |
-| Toggle Queue | `Q` |
-| Toggle Lyrics | `L` |
-| Show Shortcuts | `?` |
+| Play or pause | `Space` |
+| Next track | `Ctrl/Cmd + N` |
+| Previous track | `Ctrl/Cmd + P` |
+| Seek forward 5 seconds | `→` |
+| Seek forward 10 seconds | `Shift + →` |
+| Seek backward 5 seconds | `←` |
+| Seek backward 10 seconds | `Shift + ←` |
+| Volume up / down | `↑` / `↓` |
+| Mute | `M` |
+| Shuffle | `S` |
+| Repeat | `R` |
+| Fullscreen player | `F` |
+| Queue | `Q` |
+| Lyrics | `L` |
+| Show shortcuts | `?` |
 
----
+## Technology
+
+| Technology | Use |
+| --- | --- |
+| React 19, TypeScript 5.8 | User interface and application logic |
+| Vite 6, Tailwind CSS 4 | Development, build, and styling |
+| Motion, Lucide React | Animations and icons |
+| IndexedDB | Browser-side library storage |
+| FFmpeg WebAssembly | Audio conversion and metadata |
+| Tauri 2 | Desktop app |
+| Capacitor 8 | Android and iOS app shells |
+| Vitest | Unit tests |
 
 ## License
 
-Licensed under the [Apache License 2.0](license).
-
----
+Barashka is licensed under the [MIT License](license).
 
 ## Acknowledgments
 
-- **[Tauri](https://tauri.app/)** - Desktop framework
-- **[Capacitor](https://capacitorjs.com/)** - Mobile framework
-- **[FFmpeg](https://ffmpeg.org/)** - Audio processing
-- All open-source contributors
+- [Tauri](https://tauri.app/)
+- [Capacitor](https://capacitorjs.com/)
+- [FFmpeg](https://ffmpeg.org/)
+- Open-source contributors and music service providers
 
 ---
 

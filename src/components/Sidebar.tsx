@@ -48,12 +48,12 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
     ];
 
     const libraryItems = [
-        { icon: Heart, label: 'Liked Tracks', color: 'text-rose-500', bg: 'bg-rose-50', action: () => openPlaylist('Liked Tracks') },
+        { icon: Heart, label: 'Liked Tracks', color: 'text-amber-700 dark:text-rose-500', bg: 'bg-amber-100 dark:bg-rose-50', action: () => openPlaylist('Liked Tracks') },
         { icon: FolderOpen, label: 'Local Files', color: 'text-amber-500', bg: 'bg-amber-50', action: () => setActiveView('local') },
     ];
 
     return (
-        <aside className="w-[min(280px,calc(100vw-1rem))] h-full flex flex-col bg-white dark:bg-[#111113] rounded-2xl lg:rounded-[2.5rem] py-5 sm:py-8 shadow-sm border border-slate-100 dark:border-white/[0.05] flex-shrink-0 transition-all">
+        <aside className="w-[min(280px,calc(100vw-1rem))] h-full flex flex-col bg-white dark:bg-[#1A1815] rounded-2xl lg:rounded-[20px] py-5 sm:py-8 shadow-sm border border-slate-100 dark:border-[#2D2924] flex-shrink-0 transition-all">
 
             <div className="flex items-center gap-3 sm:gap-4 px-5 sm:px-8 mb-7 sm:mb-10">
                 <BarashkaLogo />
@@ -85,12 +85,12 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
                         whileTap={{ scale: 0.98 }}
                         className={`flex items-center gap-4 px-4 py-3.5 rounded-2xl font-bold text-[15px] transition-all duration-200 ${
                             isActive
-                                ? 'bg-indigo-600 dark:bg-indigo-500 text-white shadow-md shadow-indigo-200 dark:shadow-indigo-500/20'
+                                ? 'bg-indigo-600 dark:bg-[#F2EFE9] text-white dark:text-[#11100E] shadow-md shadow-indigo-200 dark:shadow-none'
                                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5'
                         }`}
                     >
                         <item.icon className={`w-5 h-5 ${isActive ? 'text-white' : 'text-slate-400 dark:text-slate-500'}`} strokeWidth={isActive ? 2.5 : 2} />
-                        {t(item.translationKey)}
+                        <span className="min-w-0 truncate">{t(item.translationKey)}</span>
                     </motion.a>
                 )})}
             </nav>
@@ -120,7 +120,7 @@ export default function Sidebar({ onClose, onOpenProfile }: { onClose?: () => vo
                         <div className={`w-9 h-9 flex items-center justify-center rounded-xl ${item.bg} dark:bg-white/5 group-hover:scale-105 transition-transform`}>
                            <item.icon className={`w-4 h-4 ${item.color}`} strokeWidth={2.5} />
                         </div>
-                        {item.label}
+                        <span className="min-w-0 truncate">{item.label}</span>
                     </motion.a>
                 ))}
 

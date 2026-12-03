@@ -154,10 +154,10 @@ export default function ContextMenu({
     }
 
     // Calculate position to keep menu in viewport
-    const menuWidth = 240;
-    const menuHeight = items.length * 44;
-    const x = Math.min(position.x, window.innerWidth - menuWidth - 10);
-    const y = Math.min(position.y, window.innerHeight - menuHeight - 10);
+    const menuWidth = Math.min(240, Math.max(180, window.innerWidth - 20));
+    const menuHeight = Math.min(items.length * 44, window.innerHeight - 20);
+    const x = Math.max(10, Math.min(position.x, window.innerWidth - menuWidth - 10));
+    const y = Math.max(10, Math.min(position.y, window.innerHeight - menuHeight - 10));
 
     return (
         <AnimatePresence>
@@ -170,8 +170,8 @@ export default function ContextMenu({
                         animate={{ opacity: 1, scale: 1, y: 0 }}
                         exit={{ opacity: 0, scale: 0.95, y: -5 }}
                         transition={{ duration: 0.15 }}
-                        className="fixed z-[201] w-60 bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-2xl dark:shadow-none border border-slate-200 dark:border-white/[0.08] overflow-hidden py-2"
-                        style={{ left: x, top: y }}
+                        className="fixed z-[201] max-h-[calc(100dvh-1.25rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white py-2 shadow-2xl dark:border-white/[0.08] dark:bg-[#1a1a1a] dark:shadow-none"
+                        style={{ left: x, top: y, width: menuWidth }}
                     >
                         {/* Track info header */}
                         <div className="px-4 py-3 border-b border-slate-100 dark:border-white/[0.05]">

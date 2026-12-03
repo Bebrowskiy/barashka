@@ -36,7 +36,9 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
     if (!selectedPlaylist) return null;
 
     const tracks = selectedPlaylist.tracks || [];
-    const isRemotePlaylist = selectedPlaylist.id.startsWith('y:');
+    const isYouTubePlaylist = selectedPlaylist.id.startsWith('y:');
+    const isAudiusPlaylist = selectedPlaylist.id.startsWith('a:');
+    const isRemotePlaylist = isYouTubePlaylist || isAudiusPlaylist;
 
     const handleDelete = async () => {
         setShowDeleteConfirm(false);
@@ -95,23 +97,23 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                     )}
                 </div>
 
-                <div className="flex flex-col gap-2 relative z-10 w-full pb-2">
+                <div className="relative z-10 flex min-w-0 w-full flex-col gap-2 pb-2">
                     <span className="text-[12px] font-bold tracking-widest text-indigo-500 dark:text-indigo-400 uppercase">{t('playlist-type')}</span>
                     <h1 className="text-3xl sm:text-6xl lg:text-7xl font-display font-black text-slate-900 dark:text-white tracking-tight leading-[1.05] drop-shadow-sm line-clamp-2 break-words">
                         {selectedPlaylist.title}
                     </h1>
                     {selectedPlaylist.description && (
-                        <p className="text-slate-600 dark:text-slate-400 font-medium text-sm sm:text-base mt-2 max-w-2xl">{selectedPlaylist.description}</p>
+                        <p className="mt-2 max-w-2xl break-words text-sm font-medium text-slate-600 dark:text-slate-400 sm:text-base [overflow-wrap:anywhere]">{selectedPlaylist.description}</p>
                     )}
-                    <div className="flex items-center gap-2 mt-2">
-                        {selectedPlaylist.creator && <><span className="font-bold text-slate-800 dark:text-slate-200">{selectedPlaylist.creator}</span><span className="text-slate-400 dark:text-slate-600">•</span></>}
+                    <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
+                        {selectedPlaylist.creator && <><span className="max-w-full truncate font-bold text-slate-800 dark:text-slate-200">{selectedPlaylist.creator}</span><span className="text-slate-400 dark:text-slate-600">•</span></>}
                         <span className="text-slate-500 dark:text-slate-500 font-medium tracking-tight">{selectedPlaylist.trackCount || tracks.length} {t('playlist-songs')}</span>
                     </div>
                 </div>
             </div>
 
             {/* Action Buttons */}
-            <div className="px-4 sm:px-10 py-5 sm:py-6 flex items-center gap-3 sm:gap-4">
+            <div className="flex flex-wrap items-center gap-2 px-4 py-4 sm:gap-4 sm:px-10 sm:py-6">
                 <motion.button
                     onClick={handlePlayPlaylist}
                     disabled={tracks.length === 0 || selectedPlaylist.isLoading || preparingPlayback}
@@ -137,7 +139,7 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                 >
                     <Plus className="w-8 h-8" />
                 </button>}
-                {isRemotePlaylist && <a href={`https://www.youtube.com/playlist?list=${encodeURIComponent(selectedPlaylist.id.slice(2))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-white text-sm font-bold hover:bg-slate-200 dark:hover:bg-white/15 transition-colors"><ExternalLink className="w-4 h-4" />Open on YouTube</a>}
+                {isRemotePlaylist && <a href={isYouTubePlaylist ? `https://www.youtube.com/playlist?list=${encodeURIComponent(selectedPlaylist.id.slice(2))}` : `https://audius.co/playlist/${encodeURIComponent(selectedPlaylist.id.slice(2))}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 px-4 py-3 rounded-full bg-slate-100 dark:bg-white/10 text-slate-700 dark:text-white text-sm font-bold hover:bg-slate-200 dark:hover:bg-white/15 transition-colors"><ExternalLink className="w-4 h-4" />Open on {isYouTubePlaylist ? 'YouTube' : 'Audius'}</a>}
                 {!isRemotePlaylist && <div className="relative" ref={moreMenuRef}>
                     <button
                         onClick={() => setShowMoreMenu(!showMoreMenu)}
@@ -171,16 +173,16 @@ export default function PlaylistView({ onMenuClick }: { onMenuClick?: () => void
                 </div>}
             </div>
 
-            <div className="px-6 sm:px-10 pb-8">
+            <div className="px-3 pb-8 sm:px-10">
                 <div className="flex items-center gap-4 text-[13px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest mb-4 px-2">
                     <div className="w-5 text-center">#</div>
                     <div className="flex-1 min-w-0">{t('playlist-column-title')}</div>
                     <div className="w-10 text-center"><Clock className="w-4 h-4 mx-auto" strokeWidth={2.5} /></div>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                    {selectedPlaylist.isLoading && <div className="flex items-center justify-center gap-3 py-16 text-slate-400 dark:text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /><span className="font-semibold">Loading playlist from YouTube…</span></div>}
+                    {selectedPlaylist.isLoading && <div className="flex items-center justify-center gap-3 py-16 text-slate-400 dark:text-slate-500"><Loader2 className="w-5 h-5 animate-spin" /><span className="font-semibold">Loading playlist from {isAudiusPlaylist ? 'Audius' : 'YouTube'}…</span></div>}
                     {!selectedPlaylist.isLoading && tracks.length === 0 && selectedPlaylist.loadError && <div className="py-14 text-center text-slate-500 dark:text-slate-400"><p className="font-bold">{selectedPlaylist.loadError}</p><button type="button" onClick={() => openPlaylist(selectedPlaylist)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-500"><RefreshCw className="w-4 h-4" />Retry</button></div>}
-                    {!selectedPlaylist.isLoading && tracks.length === 0 && !selectedPlaylist.loadError && <div className="py-14 text-center text-slate-400 dark:text-slate-500"><p className="font-bold">This playlist has no playable videos.</p></div>}
+                    {!selectedPlaylist.isLoading && tracks.length === 0 && !selectedPlaylist.loadError && <div className="py-14 text-center text-slate-400 dark:text-slate-500"><p className="font-bold">This playlist has no playable tracks.</p></div>}
                     {tracks.map((track, idx) => {
                         const isTrackPlaying = currentTrack?.id === track.id && isPlaying;
                         const isTrackLiked = likedTracks.has(track.id);

@@ -21,10 +21,11 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
     const [loadingMore, setLoadingMore] = useState(false);
     const [retryCount, setRetryCount] = useState(0);
     const isYouTubeChannel = Boolean(selectedArtist?.id.startsWith('y:'));
+    const isAudiusArtist = Boolean(selectedArtist?.id.startsWith('a:'));
 
     // Fetch Deezer data for picture and fans
     useEffect(() => {
-        if (!selectedArtist?.name || selectedArtist.id.startsWith('y:')) {
+        if (!selectedArtist?.name || selectedArtist.id.startsWith('y:') || selectedArtist.id.startsWith('a:')) {
             setDeezerData(null);
             return;
         }
@@ -119,7 +120,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
     return (
         <div className="flex-1 min-h-0 bg-white dark:bg-white/[0.02] rounded-2xl sm:rounded-[2.5rem] shadow-sm dark:shadow-none border border-slate-100 dark:border-white/[0.05] overflow-y-auto relative hide-scrollbar pb-32">
             {/* Header Image Area */}
-            <div className="relative h-[250px] sm:h-[350px] w-full bg-slate-900 group">
+            <div className="relative min-h-[310px] sm:min-h-[350px] w-full bg-slate-900 group">
                 <div
                     className="absolute inset-0 bg-cover bg-center opacity-60 dark:opacity-40 transition-opacity duration-500"
                     style={{ backgroundImage: `url(${youtubeChannel?.coverPhoto || selectedArtist.coverPhoto || (isYouTubeChannel ? youtubeChannel?.avatar || selectedArtist.avatar : deezerData?.pictureXl || selectedArtist.avatar)})` }}
@@ -139,22 +140,27 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                 </div>
 
                 {/* Artist Title Area */}
-                <div className="absolute bottom-0 left-0 w-full p-4 sm:p-10 flex flex-col sm:flex-row items-start sm:items-end justify-between gap-4 sm:gap-6">
-                    <div className="flex flex-col gap-2">
+                <div className="relative z-10 flex min-h-[310px] w-full flex-col items-start justify-end gap-4 p-4 pt-20 sm:min-h-[350px] sm:flex-row sm:items-end sm:gap-6 sm:p-10">
+                    <div className="flex min-w-0 max-w-full flex-col gap-2">
                         {(youtubeChannel?.verified ?? selectedArtist.verified) && (
                             <div className="flex items-center gap-1.5 text-indigo-600 dark:text-indigo-400 bg-white/90 dark:bg-black/50 backdrop-blur-sm px-3 py-1 rounded-full w-fit border border-transparent dark:border-white/10">
                                 <BadgeCheck className="w-4 h-4 fill-current text-white dark:text-black bg-indigo-600 dark:bg-indigo-400 rounded-full" />
-                                <span className="text-xs font-bold uppercase tracking-wider">{isYouTubeChannel ? 'Verified YouTube channel' : t('artist-verified')}</span>
+                                <span className="text-xs font-bold uppercase tracking-wider">{isYouTubeChannel ? 'Verified YouTube channel' : isAudiusArtist ? 'Verified Audius artist' : t('artist-verified')}</span>
                             </div>
                         )}
-                        <h1 className="text-5xl sm:text-7xl font-display font-black text-slate-900 dark:text-white tracking-tight leading-none drop-shadow-sm">
+                        <h1 className="max-w-full text-[clamp(2rem,9vw,4.5rem)] font-display font-black text-slate-900 dark:text-white tracking-tight leading-[1.05] drop-shadow-sm line-clamp-2 [overflow-wrap:anywhere]">
                             {selectedArtist.name}
                         </h1>
-                        <div className="flex items-center gap-2 ml-1">
+                        <div className="ml-1 flex min-w-0 flex-wrap items-center gap-2 text-xs sm:text-sm">
                             {isYouTubeChannel ? (
                                 <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold">
                                     <Users className="w-4 h-4" />
                                     <span>{subscriberLabel}{channelVideoCount && channelVideoCount > 0 ? ` · ${formatCompact(channelVideoCount)} videos` : ''}</span>
+                                </div>
+                            ) : isAudiusArtist ? (
+                                <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold">
+                                    <Users className="w-4 h-4" />
+                                    <span>{selectedArtist.followerCount ? `${formatCompact(selectedArtist.followerCount)} followers` : 'Audius artist'}{selectedArtist.trackCount ? ` · ${formatCompact(selectedArtist.trackCount)} tracks` : ''}</span>
                                 </div>
                             ) : deezerData && deezerData.fans > 0 ? (
                                 <div className="flex items-center gap-1.5 text-slate-600 dark:text-slate-400 font-bold">
@@ -167,7 +173,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-4 w-full sm:w-auto">
+                    <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto sm:flex-nowrap sm:gap-4">
                         {artistTracks.length > 0 && (
                             <motion.button
                                 onClick={() => playTrackWithQueue(artistTracks[0], artistTracks, 0)}
@@ -183,6 +189,7 @@ export default function ArtistView({ onMenuClick }: { onMenuClick?: () => void }
                             </motion.button>
                         )}
                         {isYouTubeChannel && <a href={`https://www.youtube.com/channel/${encodeURIComponent(selectedArtist.id.slice(2))}`} target="_blank" rel="noreferrer" title="Open channel on YouTube" className="w-12 h-12 flex items-center justify-center rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"><ExternalLink className="w-5 h-5" /></a>}
+                        {isAudiusArtist && selectedArtist.handle && <a href={`https://audius.co/${encodeURIComponent(selectedArtist.handle)}`} target="_blank" rel="noreferrer" title="Open artist on Audius" className="w-12 h-12 flex items-center justify-center rounded-full text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10"><ExternalLink className="w-5 h-5" /></a>}
                         <button className="w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 rounded-full transition-colors hidden sm:flex border border-transparent dark:border-white/5">
                             <MoreHorizontal className="w-6 h-6" />
                         </button>

@@ -49,7 +49,7 @@ export default function YouTubeStage({ track }: { track: Track }) {
     };
 
     return (
-        <section className="w-[min(100%,540px)] mx-auto rounded-[1.75rem] overflow-hidden border border-white/10 bg-[#111116]/90 shadow-[0_24px_90px_-30px_rgba(99,102,241,0.45)]">
+        <section className="w-full mx-auto rounded-2xl sm:rounded-[1.75rem] overflow-hidden border border-white/10 bg-[#111116]/90 shadow-[0_24px_90px_-30px_rgba(99,102,241,0.45)]">
             <div className="flex items-center justify-between px-4 py-2.5 bg-white/[0.035]">
                 <div className="flex items-center gap-2 min-w-0">
                     <Youtube className="w-4 h-4 text-red-400 flex-shrink-0" />
@@ -59,7 +59,7 @@ export default function YouTubeStage({ track }: { track: Track }) {
                 </div>
                 {status === 'loading' && <LoaderCircle className="w-4 h-4 text-white/50 animate-spin flex-shrink-0" />}
             </div>
-            <div className="relative w-full aspect-video min-h-[200px] bg-black">
+            <div className="relative w-full aspect-video bg-black">
                 <div ref={mountRef} className="absolute inset-0" />
             </div>
             {status === 'blocked' && (
