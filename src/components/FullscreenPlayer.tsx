@@ -36,7 +36,10 @@ export default function FullscreenPlayer() {
     const [lyricsLoading, setLyricsLoading] = useState(false);
     const [activeLyricIndex, setActiveLyricIndex] = useState(-1);
     const lyricsContainerRef = useRef<HTMLDivElement>(null);
+    const mainContentRef = useRef<HTMLDivElement>(null);
+    const youtubeStageShellRef = useRef<HTMLDivElement>(null);
     const lastScrolledLyricIndexRef = useRef(-1);
+    const [youtubePanelTop, setYoutubePanelTop] = useState(0);
     const isYouTubeTrack = currentTrack?.id.startsWith('y:') ?? false;
 
     const closeFullscreen = useCallback(() => {
@@ -106,10 +109,47 @@ export default function FullscreenPlayer() {
             lastScrolledLyricIndexRef.current = -1;
         } else if (activeIndex >= 0 && activeIndex !== lastScrolledLyricIndexRef.current) {
             const activeElement = lyricsContainerRef.current?.querySelector(`[data-lyric-idx="${activeIndex}"]`);
-            activeElement?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const openingYouTubeLyrics = isYouTubeTrack && lastScrolledLyricIndexRef.current === -1;
+            activeElement?.scrollIntoView({ behavior: 'smooth', block: openingYouTubeLyrics ? 'start' : 'center' });
             lastScrolledLyricIndexRef.current = activeIndex;
         }
-    }, [lyrics, currentTime, activeTab]);
+    }, [lyrics, currentTime, activeTab, isYouTubeTrack]);
+
+    useEffect(() => {
+        if (!isFullscreen || !isYouTubeTrack) {
+            setYoutubePanelTop(0);
+            return;
+        }
+
+        const mainContent = mainContentRef.current;
+        const stage = youtubeStageShellRef.current;
+        if (!mainContent || !stage) return;
+
+        let frame = 0;
+        const updatePanelPosition = () => {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(() => {
+                const mainRect = mainContent.getBoundingClientRect();
+                const stageRect = stage.getBoundingClientRect();
+                const nextTop = Math.ceil(stageRect.bottom - mainRect.top + 12);
+                setYoutubePanelTop(current => Math.abs(current - nextTop) > 1 ? nextTop : current);
+            });
+        };
+
+        const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updatePanelPosition) : null;
+        resizeObserver?.observe(mainContent);
+        resizeObserver?.observe(stage);
+        window.addEventListener('resize', updatePanelPosition);
+        window.visualViewport?.addEventListener('resize', updatePanelPosition);
+        updatePanelPosition();
+
+        return () => {
+            cancelAnimationFrame(frame);
+            resizeObserver?.disconnect();
+            window.removeEventListener('resize', updatePanelPosition);
+            window.visualViewport?.removeEventListener('resize', updatePanelPosition);
+        };
+    }, [isFullscreen, isYouTubeTrack, currentTrack?.id]);
 
     const handleSeek = (e: React.MouseEvent<HTMLDivElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
@@ -218,16 +258,16 @@ export default function FullscreenPlayer() {
                         </div>
 
                         {/* Main Content Area */}
-                        <div className="flex-1 min-h-0 overflow-hidden relative">
+                        <div ref={mainContentRef} className="flex-1 min-h-0 overflow-hidden relative">
                             {isYouTubeTrack && currentTrack && (
-                                <div className="youtube-stage-shell absolute z-20 top-0 left-1/2 -translate-x-1/2">
+                                <div ref={youtubeStageShellRef} className="youtube-stage-shell absolute z-20 top-0 left-1/2 -translate-x-1/2">
                                     <YouTubeStage track={currentTrack} />
                                 </div>
                             )}
                             <AnimatePresence mode="wait">
                                 {activeTab === 'player' ? (
-                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col overflow-y-auto overscroll-contain hide-scrollbar px-4 sm:px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-4 sm:pb-6`}>
-                                        <div className={`flex-1 min-h-full flex flex-col items-center ${isYouTubeTrack ? 'justify-start gap-3 py-2 sm:gap-4 sm:py-4' : 'lg:flex-row justify-center gap-5 sm:gap-8 lg:gap-12 xl:gap-16 py-3 sm:py-6'}`}>
+                                    <motion.div key="player" initial={{ opacity: 0, x: -20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }} style={isYouTubeTrack && youtubePanelTop ? { top: `${youtubePanelTop}px` } : undefined} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col overflow-y-auto overscroll-contain hide-scrollbar px-4 sm:px-6 lg:px-12 xl:px-24 mx-auto max-w-7xl pb-4 sm:pb-6`}>
+                                        <div className={`flex-1 min-h-full flex flex-col items-center ${isYouTubeTrack ? 'justify-end gap-3 py-2 sm:gap-4 sm:py-4' : 'lg:flex-row justify-center gap-5 sm:gap-8 lg:gap-12 xl:gap-16 py-3 sm:py-6'}`}>
                                             {!isYouTubeTrack && <motion.div className="w-[min(76vw,34dvh,320px)] lg:w-[min(34vw,64dvh,480px)] aspect-square rounded-[1.5rem] sm:rounded-[2rem] lg:rounded-[3rem] overflow-hidden shadow-2xl flex-shrink-0 relative group" layoutId={currentTrack ? `cover-${currentTrack.id}` : undefined}>
                                                 {currentTrack?.cover ? (
                                                     <img src={currentTrack.cover} className="w-full h-full object-cover relative z-10 transition-transform duration-700 group-hover:scale-105" />
@@ -297,7 +337,7 @@ export default function FullscreenPlayer() {
                                         </div>
                                     </motion.div>
                                 ) : activeTab === 'lyrics' ? (
-                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-16 sm:pb-32`}>
+                                    <motion.div key="lyrics" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} style={isYouTubeTrack && youtubePanelTop ? { top: `${youtubePanelTop}px` } : undefined} className={`${isYouTubeTrack ? 'youtube-player-panel youtube-lyrics-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-hidden max-w-3xl mx-auto w-full items-center text-center pb-16 sm:pb-32`}>
                                         {lyricsLoading ? (
                                             <div className="flex items-center justify-center h-full">
                                                 <div className="flex gap-2">
@@ -309,7 +349,7 @@ export default function FullscreenPlayer() {
                                         ) : hasSyncedLyrics ? (
                                             <>
                                             <span className="absolute top-2 sm:top-3 left-1/2 -translate-x-1/2 max-w-[90%] truncate text-[9px] sm:text-[10px] font-black uppercase tracking-[0.16em] sm:tracking-[0.22em] text-indigo-200/55">Line-synced lyrics · {lyrics?.source}</span>
-                                            <div ref={lyricsContainerRef} className="flex flex-col items-center justify-start min-h-full py-[32vh] sm:py-[40vh] space-y-5 lg:space-y-7 w-full overflow-y-auto overflow-x-hidden hide-scrollbar scroll-py-[40vh]" style={{ scrollBehavior: 'smooth' }}>
+                                            <div ref={lyricsContainerRef} className={`flex flex-col items-center justify-start min-h-full ${isYouTubeTrack ? 'youtube-lyrics-list' : 'py-[32vh] sm:py-[40vh]'} space-y-5 lg:space-y-7 w-full min-w-0 overflow-y-auto overflow-x-hidden hide-scrollbar ${isYouTubeTrack ? '' : 'scroll-py-[40vh]'}`} style={{ scrollBehavior: 'smooth' }}>
                                                 {lyrics!.lines.map((line, index) => {
                                                     const isActive = index === activeLyricIndex;
                                                     const isPassed = index < activeLyricIndex;
@@ -321,7 +361,7 @@ export default function FullscreenPlayer() {
                                                             animate={{ opacity: isActive ? 1 : isPassed ? 0.3 : 0.5, scale: isActive ? 1.05 : 1, filter: isActive ? 'blur(0px)' : 'blur(1px)' }}
                                                             transition={{ duration: 0.3 }}
                                                             aria-current={isActive ? 'true' : undefined}
-                                                            className={`w-full max-w-full px-2 text-[clamp(1.05rem,4.4vw,2.25rem)] lg:text-4xl font-black leading-[1.2] [overflow-wrap:anywhere] cursor-pointer transition-all ${isActive ? 'text-indigo-100 drop-shadow-[0_0_22px_rgba(129,140,248,0.5)]' : 'text-white/60 hover:text-white/80'}`}
+                                                            className={`w-full min-w-0 max-w-full whitespace-normal break-words px-2 text-[clamp(1.05rem,4.4vw,2.25rem)] lg:text-4xl font-black leading-[1.2] [overflow-wrap:anywhere] cursor-pointer transition-all ${isActive ? 'text-indigo-100 drop-shadow-[0_0_22px_rgba(129,140,248,0.5)]' : 'text-white/60 hover:text-white/80'}`}
                                                         >
                                                             {line.text}
                                                         </motion.p>
@@ -358,7 +398,7 @@ export default function FullscreenPlayer() {
                                         )}
                                     </motion.div>
                                 ) : (
-                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-y-auto overscroll-contain hide-scrollbar max-w-4xl mx-auto w-full pb-24 sm:pb-32`}>
+                                    <motion.div key="queue" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} layoutScroll style={isYouTubeTrack && youtubePanelTop ? { top: `${youtubePanelTop}px` } : undefined} className={`${isYouTubeTrack ? 'youtube-player-panel absolute inset-x-0 bottom-0' : 'absolute inset-0'} flex flex-col px-3 sm:px-6 py-4 sm:py-8 overflow-y-auto overscroll-contain hide-scrollbar max-w-4xl mx-auto w-full pb-24 sm:pb-32`}>
                                         <div className="flex items-center justify-between mb-8">
                                             <h3 className="text-3xl font-display font-black text-white">{t('fullscreen-up-next')}</h3>
                                         </div>

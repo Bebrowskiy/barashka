@@ -4,6 +4,7 @@ import { replayGainSettings, audioEffectsSettings, crossfadeSettings, audioEnhan
 import { equalizer } from './equalizer';
 import { CrossfadeManager } from './crossfade';
 import { youtubeEmbed, type YouTubePlaybackUpdate } from './youtube-embed';
+import { androidMediaSession, isAndroidMediaSessionAvailable, resolveArtworkForNative } from './android-media-session';
 
 export interface PlayerState {
     currentTrack: Track | null;
@@ -36,6 +37,7 @@ class AudioEngine {
     private savedVolumeBeforeMute: number = 0.7;
     private crossfade: CrossfadeManager;
     private youtubeMode = false;
+    private lastAndroidPositionSync = 0;
 
     constructor() {
         this.audio = document.getElementById('audio-player') as HTMLAudioElement || this.createAudioElement();
@@ -69,6 +71,7 @@ class AudioEngine {
         this.savedVolumeBeforeMute = storedVolume > 0 ? storedVolume : 0.7;
         this.setupAudioEvents();
         this.setupMediaSession();
+        this.setupAndroidMediaSession();
         this.loadQueueState();
 
         // Initialize equalizer
@@ -126,6 +129,7 @@ class AudioEngine {
                 currentTime: this.audio.currentTime,
                 duration: this.audio.duration,
             });
+            this.updateMediaSessionPositionState();
 
             const settings = crossfadeSettings.get();
             if (settings.enabled && settings.autoCrossfade && !this.crossfade.isActive) {
@@ -181,9 +185,22 @@ class AudioEngine {
         });
     }
 
+    private setupAndroidMediaSession(): void {
+        if (!isAndroidMediaSessionAvailable()) return;
+        androidMediaSession.addListener('mediaAction', ({ action, position }) => {
+            switch (action) {
+                case 'play': this.safePlay().catch(console.error); break;
+                case 'pause': this.pausePlayback(); break;
+                case 'next': this.playNext().catch(console.error); break;
+                case 'previous': this.playPrev(); break;
+                case 'seek': if (position !== undefined) this.seekTo(position); break;
+            }
+        }).catch((error) => console.warn('Android media controls unavailable:', error));
+    }
+
     private updateMediaSessionPlaybackState(): void {
         if (!('mediaSession' in navigator)) return;
-        navigator.mediaSession.playbackState = this.audio.paused ? 'paused' : 'playing';
+        navigator.mediaSession.playbackState = this.state.isPlaying ? 'playing' : 'paused';
     }
 
     private updateMediaSessionPositionState(): void {
@@ -203,6 +220,19 @@ class AudioEngine {
     }
 
     private updateMediaSession(track: Track): void {
+        if (isAndroidMediaSessionAvailable()) {
+            const trackId = track.id;
+            void resolveArtworkForNative(track.cover).then((artwork) => {
+                if (this.state.currentTrack?.id !== trackId) return;
+                androidMediaSession.setMetadata({
+                    title: track.title || 'Unknown Title',
+                    artist: track.artist || track.artists?.map(a => a.name).join(', ') || 'Unknown Artist',
+                    album: track.album?.title || '',
+                    duration: Number.isFinite(track.duration) ? track.duration : 0,
+                    artwork,
+                }).catch((error) => console.warn('Could not update Android media metadata:', error));
+            });
+        }
         if (!('mediaSession' in navigator)) return;
 
         navigator.mediaSession.metadata = new MediaMetadata({
@@ -219,7 +249,23 @@ class AudioEngine {
 
     private updateState(partial: Partial<PlayerState>): void {
         this.state = { ...this.state, ...partial };
+        this.updateMediaSessionPlaybackState();
+        this.syncAndroidPlaybackState(
+            partial.isPlaying !== undefined || partial.duration !== undefined || partial.currentTrack !== undefined,
+        );
         this.listeners.forEach(listener => listener(this.state));
+    }
+
+    private syncAndroidPlaybackState(force: boolean): void {
+        if (!isAndroidMediaSessionAvailable() || !this.state.currentTrack) return;
+        const now = Date.now();
+        if (!force && now - this.lastAndroidPositionSync < 1000) return;
+        this.lastAndroidPositionSync = now;
+        androidMediaSession.setPlaybackState({
+            playing: this.state.isPlaying,
+            position: this.state.currentTime || 0,
+            duration: Number.isFinite(this.state.duration) ? this.state.duration : 0,
+        }).catch((error) => console.warn('Could not update Android playback state:', error));
     }
 
     subscribe(listener: PlayerListener): () => void {

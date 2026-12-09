@@ -166,18 +166,34 @@ html:not(.dark) button:focus-visible, html:not(.dark) input:focus-visible, html:
 }
 
 .youtube-player-panel {
-  top: calc(min(28dvh, 304px, 56.25vw - 18px) + 52px);
+  top: calc(min(28dvh, 303.75px, calc(31.640625vw - 10.125px)) + 50px);
 }
 
-@media (max-width: 359px) {
+.youtube-lyrics-panel {
+  padding-top: 0.5rem !important;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom)) !important;
+}
+
+.youtube-lyrics-list {
+  padding-block: 2.5rem 3.5rem;
+  scroll-padding-top: 2.5rem;
+}
+
+.youtube-lyrics-list > * + * {
+  margin-top: clamp(0.75rem, 2.4dvh, 1.25rem);
+}
+
+@media (max-height: 700px) {
   .youtube-player-panel {
-    top: calc(min(28dvh, 304px, 56.25vw - 12px) + 52px);
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
   }
-}
 
-@media (max-height: 460px) {
-  .youtube-player-panel {
-    top: calc(min(28dvh, 304px, 56.25vw - 18px) + 48px);
+  .youtube-lyrics-list {
+    padding-block: 2rem 2.5rem;
+  }
+
+  .youtube-lyrics-list > * + * {
+    margin-top: clamp(0.5rem, 1.8dvh, 0.9rem);
   }
 }
 

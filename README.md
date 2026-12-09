@@ -22,7 +22,7 @@ Barashka is a music player built with React 19, TypeScript, Tailwind CSS 4, and 
 
 **[Get the latest release and ready-to-install builds](https://github.com/Bebrowskiy/barashka/releases)**
 
-Release assets include Windows installers (`.msi` and `.exe`), Linux packages (`.deb` and `.AppImage`), macOS disk images (`.dmg`), an Android APK, a web archive, and an iOS Simulator app. The Android debug APK is included in each release; a separately signed Android release APK is included when release signing is configured. The iOS app archive is for the Simulator and cannot be installed directly on a physical iPhone.
+Release assets include Windows installers (`.msi` and `.exe`), Linux packages (`.deb` and `.AppImage`), macOS disk images (`.dmg`), Android packages, a web archive, and an iOS Simulator app. The Android debug APK is included in each release. When Android release signing is configured, releases also include a signed APK and an Android App Bundle (`.aab`) that can be uploaded to Google Play Console. The iOS app archive is for the Simulator and cannot be installed directly on a physical iPhone.
 
 ## Features
 
@@ -139,7 +139,7 @@ Native builds require the platform toolchains: Rust and the relevant Tauri prere
 
 ### Releases
 
-Pushing a version tag in the form `v*` starts the GitHub Actions release workflow. The tag version must match `package.json`. The workflow runs lint and tests, then builds web and desktop packages, an Android APK, and an iOS Simulator app. A signed Android release APK is also produced when the Android signing secrets are configured. The iOS artifact targets the Simulator; a physical-device release needs Apple signing and provisioning. Desktop packages are currently unsigned.
+Pushing a version tag in the form `v*` starts the GitHub Actions release workflow. The tag version must match `package.json`. The workflow runs lint and tests, then builds web and desktop packages, an Android debug APK, and an iOS Simulator app. When Android signing secrets are configured, it also produces a signed release APK and Android App Bundle (AAB); the AAB is the Android store upload artifact. The iOS artifact targets the Simulator; a physical-device release needs Apple signing and provisioning. Desktop packages are currently unsigned.
 
 On Windows, `npm run release` starts the interactive versioning helper. It updates app and native version files and, after confirmation, commits, tags, and pushes the release.
 
